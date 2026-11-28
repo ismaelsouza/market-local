@@ -1,6 +1,8 @@
 import { buildApp } from "./app.js";
+import { AuthService } from "./auth/auth-service.js";
 import { parseEnv } from "./config/env.js";
 import { PostgresDatabase } from "./infra/database.js";
+import { runMigrations } from "./infra/migrations.js";
 import { S3ObjectStorage } from "./infra/object-storage.js";
 import { stdoutJsonLogSink } from "./observability/logger.js";
 
@@ -24,8 +26,23 @@ async function start(): Promise<void> {
 
   const config = configResult.data;
   const database = new PostgresDatabase(config.databaseUrl);
+  await runMigrations(database);
+
+  if (config.bootstrapAdmin) {
+    const authService = new AuthService(database, config.jwt);
+    await authService.ensureBootstrapPlatformAdmin(
+      config.bootstrapAdmin.email,
+      config.bootstrapAdmin.password,
+    );
+  }
+
   const objectStorage = new S3ObjectStorage(config.s3);
-  const app = buildApp({ database, objectStorage });
+  const app = buildApp({
+    database,
+    objectStorage,
+    jwt: config.jwt,
+    corsOrigin: config.corsOrigin,
+  });
 
   const shutdown = async () => {
     await app.close();

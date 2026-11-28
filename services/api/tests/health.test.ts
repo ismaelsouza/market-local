@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { PostgresDatabase } from "../src/infra/database.js";
-import { S3ObjectStorage } from "../src/infra/object-storage.js";
 import type { StructuredLogEntry } from "../src/observability/logger.js";
+import {
+  createTestObjectStorage,
+  TEST_DB_URL,
+  TEST_JWT_CONFIG,
+} from "./helpers/test-context.js";
 
 describe("GET /health", () => {
   const cleanups: Array<() => Promise<void>> = [];
@@ -17,23 +21,14 @@ describe("GET /health", () => {
   });
 
   it("retorna 200 com PostgreSQL e S3 ativos e emite log JSON estruturado", async () => {
-    const database = new PostgresDatabase(
-      "postgresql://market_local:market_local_dev@127.0.0.1:5432/market_local",
-    );
+    const database = new PostgresDatabase(TEST_DB_URL);
     cleanups.push(() => database.close());
-
-    const objectStorage = new S3ObjectStorage({
-      endpoint: "http://127.0.0.1:9000",
-      region: "us-east-1",
-      bucket: "market-local-media",
-      accessKeyId: "market_local",
-      secretAccessKey: "market_local_dev_secret",
-    });
 
     const logs: StructuredLogEntry[] = [];
     const app = buildApp({
       database,
-      objectStorage,
+      objectStorage: createTestObjectStorage(),
+      jwt: TEST_JWT_CONFIG,
       logSink: (entry) => logs.push(entry),
     });
     cleanups.push(() => app.close());
@@ -75,18 +70,11 @@ describe("GET /health", () => {
     );
     cleanups.push(() => unreachableDatabase.close());
 
-    const objectStorage = new S3ObjectStorage({
-      endpoint: "http://127.0.0.1:9000",
-      region: "us-east-1",
-      bucket: "market-local-media",
-      accessKeyId: "market_local",
-      secretAccessKey: "market_local_dev_secret",
-    });
-
     const logs: StructuredLogEntry[] = [];
     const app = buildApp({
       database: unreachableDatabase,
-      objectStorage,
+      objectStorage: createTestObjectStorage(),
+      jwt: TEST_JWT_CONFIG,
       logSink: (entry) => logs.push(entry),
     });
     cleanups.push(() => app.close());

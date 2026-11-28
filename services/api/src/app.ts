@@ -1,13 +1,24 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
-import Fastify, { type FastifyInstance } from "fastify";
-import type { DatabaseHealthChecker } from "./infra/database.js";
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import { AuthService } from "./auth/auth-service.js";
+import type { JwtConfig } from "./auth/tokens.js";
+import { AdminService } from "./domain/admin-service.js";
+import { registerCors } from "./http/cors.js";
+import type { DatabaseClient } from "./infra/database.js";
 import type { ObjectStorage } from "./infra/object-storage.js";
 import { stdoutJsonLogSink, type LogSink } from "./observability/logger.js";
+import { registerAdminRoutes } from "./routes/admin-routes.js";
+import {
+  createAuthHandler,
+  registerAuthRoutes,
+} from "./routes/auth-routes.js";
 
 export type AppDependencies = {
-  database: DatabaseHealthChecker;
+  database: DatabaseClient;
   objectStorage: ObjectStorage;
+  jwt: JwtConfig;
+  corsOrigin?: string;
   logSink?: LogSink;
 };
 
@@ -38,6 +49,8 @@ export function buildApp(deps: AppDependencies): FastifyInstance {
   const app = Fastify({ logger: false });
   const logSink = deps.logSink ?? stdoutJsonLogSink;
   const traces = new WeakMap<object, RequestTraceMeta>();
+
+  registerCors(app, deps.corsOrigin ?? "*");
 
   app.addHook("onRequest", async (request, reply) => {
     const requestId =
@@ -91,6 +104,28 @@ export function buildApp(deps: AppDependencies): FastifyInstance {
       },
     });
   });
+
+  const setTraceContext = (
+    request: FastifyRequest,
+    redeId: string | null,
+    lojaId?: string | null,
+  ) => {
+    const trace = traces.get(request);
+    if (!trace) return;
+    if (redeId !== null) {
+      trace.redeId = redeId;
+    }
+    if (lojaId !== undefined) {
+      trace.lojaId = lojaId;
+    }
+  };
+
+  const authService = new AuthService(deps.database, deps.jwt);
+  const adminService = new AdminService(deps.database);
+  const withAuth = createAuthHandler(deps.jwt.secret, setTraceContext);
+
+  registerAuthRoutes(app, authService, withAuth, setTraceContext);
+  registerAdminRoutes(app, adminService, withAuth, setTraceContext);
 
   return app;
 }
