@@ -1,0 +1,96 @@
+import { randomUUID } from "node:crypto";
+import type { IncomingHttpHeaders } from "node:http";
+import Fastify, { type FastifyInstance } from "fastify";
+import type { DatabaseHealthChecker } from "./infra/database.js";
+import type { ObjectStorage } from "./infra/object-storage.js";
+import { stdoutJsonLogSink, type LogSink } from "./observability/logger.js";
+
+export type AppDependencies = {
+  database: DatabaseHealthChecker;
+  objectStorage: ObjectStorage;
+  logSink?: LogSink;
+};
+
+type RequestTraceMeta = {
+  startNs: bigint;
+  requestId: string;
+  redeId: string | null;
+  lojaId: string | null;
+};
+
+function readHeaderString(
+  headers: IncomingHttpHeaders,
+  name: string,
+): string | null {
+  const raw = headers[name];
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  if (Array.isArray(raw) && raw.length > 0 && typeof raw[0] === "string") {
+    const trimmed = raw[0].trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  return null;
+}
+
+export function buildApp(deps: AppDependencies): FastifyInstance {
+  const app = Fastify({ logger: false });
+  const logSink = deps.logSink ?? stdoutJsonLogSink;
+  const traces = new WeakMap<object, RequestTraceMeta>();
+
+  app.addHook("onRequest", async (request, reply) => {
+    const requestId =
+      readHeaderString(request.headers, "x-request-id") ?? randomUUID();
+    const redeId = readHeaderString(request.headers, "x-rede-id");
+    const lojaId = readHeaderString(request.headers, "x-loja-id");
+
+    traces.set(request, {
+      startNs: process.hrtime.bigint(),
+      requestId,
+      redeId,
+      lojaId,
+    });
+    reply.header("x-request-id", requestId);
+  });
+
+  app.addHook("onResponse", async (request, reply) => {
+    const trace = traces.get(request);
+    const requestId = trace?.requestId ?? randomUUID();
+    const latencyMs = trace
+      ? Number(process.hrtime.bigint() - trace.startNs) / 1_000_000
+      : 0;
+
+    logSink({
+      level: reply.statusCode >= 500 ? "error" : "info",
+      time: new Date().toISOString(),
+      request_id: requestId,
+      rede_id: trace?.redeId ?? null,
+      loja_id: trace?.lojaId ?? null,
+      method: request.method,
+      url: request.url,
+      status_code: reply.statusCode,
+      latency_ms: Math.round(latencyMs * 100) / 100,
+    });
+  });
+
+  app.get("/health", async (_request, reply) => {
+    const [dbCheck, storageCheck] = await Promise.all([
+      deps.database.ping(),
+      deps.objectStorage.checkBucket(),
+    ]);
+
+    const healthy = dbCheck.success && storageCheck.success;
+    const statusCode = healthy ? 200 : 503;
+
+    return reply.code(statusCode).send({
+      status: healthy ? "ok" : "degraded",
+      checks: {
+        database: dbCheck.success ? "ok" : "error",
+        object_storage: storageCheck.success ? "ok" : "error",
+      },
+    });
+  });
+
+  return app;
+}
