@@ -197,9 +197,17 @@ class AdminSessionController extends ChangeNotifier {
     }
   }
 
+  Future<T> runAuthenticated<T>(
+    Future<T> Function(String accessToken) call, {
+    bool Function(Object error)? isUnauthorized,
+  }) async {
+    return _withSessionRefresh(call, isUnauthorized: isUnauthorized);
+  }
+
   Future<T> _withSessionRefresh<T>(
-    Future<T> Function(String accessToken) call,
-  ) async {
+    Future<T> Function(String accessToken) call, {
+    bool Function(Object error)? isUnauthorized,
+  }) async {
     final current = _session;
     if (current == null) {
       throw const AdminApiException(401, 'Sessao nao autenticada');
@@ -207,8 +215,11 @@ class AdminSessionController extends ChangeNotifier {
 
     try {
       return await call(current.accessToken);
-    } on AdminApiException catch (error) {
-      if (error.statusCode != 401) {
+    } catch (error) {
+      final unauthorized =
+          (error is AdminApiException && error.statusCode == 401) ||
+          (isUnauthorized != null && isUnauthorized(error));
+      if (!unauthorized) {
         rethrow;
       }
 
@@ -220,6 +231,7 @@ class AdminSessionController extends ChangeNotifier {
           _clearSessionState(
             error: 'Sessao expirada ou revogada. Faca login novamente.',
           );
+          notifyListeners();
         }
         rethrow;
       }

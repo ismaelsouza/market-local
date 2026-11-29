@@ -6,6 +6,7 @@ import {
   type SqlExecutor,
 } from "../infra/database.js";
 import { err, ok, type Result } from "../types/result.js";
+import { authorizeLojaAccess } from "./loja-access.js";
 import { ADMIN_ROLES, type AdminRole, type AuthenticatedPrincipal } from "./roles.js";
 
 export type RedeRecord = {
@@ -81,20 +82,6 @@ function toLojaRecord(row: LojaRow): LojaRecord {
     longitude: row.longitude,
     created_at: row.created_at.toISOString(),
   };
-}
-
-async function hasOperadorLojaAccess(
-  executor: SqlExecutor,
-  accountId: string,
-  lojaId: string,
-): Promise<boolean> {
-  const res = await executor.query<{ exists: boolean }>(
-    `SELECT EXISTS (
-       SELECT 1 FROM operador_lojas WHERE account_id = $1 AND loja_id = $2
-     ) AS exists`,
-    [accountId, lojaId],
-  );
-  return res.rows[0]?.exists === true;
 }
 
 async function validateOwnedLojas(
@@ -312,46 +299,11 @@ export class AdminService {
     principal: AuthenticatedPrincipal,
     lojaId: string,
   ): Promise<Result<LojaRecord, DomainError>> {
-    if (principal.role === ADMIN_ROLES.ADMIN_PLATAFORMA || !principal.rede_id) {
-      return err({
-        statusCode: 403,
-        message: "Admin da Plataforma nao acessa Lojas operacionais",
-      });
+    const access = await authorizeLojaAccess(this.database, principal, lojaId);
+    if (!access.success) {
+      return access;
     }
-
-    const result = await this.database.query<LojaRow>(
-      `SELECT id, rede_id, codigo, nome, latitude, longitude, created_at
-       FROM lojas
-       WHERE id = $1`,
-      [lojaId],
-    );
-    const loja = result.rows[0];
-    if (!loja) {
-      return err({ statusCode: 404, message: "Loja nao encontrada" });
-    }
-
-    if (loja.rede_id !== principal.rede_id) {
-      return err({
-        statusCode: 403,
-        message: "Acesso negado a Loja de outra Rede",
-      });
-    }
-
-    if (principal.role === ADMIN_ROLES.OPERADOR_LOJA) {
-      const allowed = await hasOperadorLojaAccess(
-        this.database,
-        principal.id,
-        loja.id,
-      );
-      if (!allowed) {
-        return err({
-          statusCode: 403,
-          message: "Operador da Loja nao vinculado a esta Loja",
-        });
-      }
-    }
-
-    return ok(toLojaRecord(loja));
+    return ok(toLojaRecord(access.data));
   }
 
   async createOperador(

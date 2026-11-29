@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { AuthService } from "./auth/auth-service.js";
 import type { JwtConfig } from "./auth/tokens.js";
 import { AdminService } from "./domain/admin-service.js";
+import { PlantaService } from "./domain/planta-service.js";
 import { registerCors } from "./http/cors.js";
 import type { DatabaseClient } from "./infra/database.js";
 import type { ObjectStorage } from "./infra/object-storage.js";
@@ -13,6 +14,7 @@ import {
   createAuthHandler,
   registerAuthRoutes,
 } from "./routes/auth-routes.js";
+import { registerPlantaRoutes } from "./routes/planta-routes.js";
 
 export type AppDependencies = {
   database: DatabaseClient;
@@ -122,10 +124,12 @@ export function buildApp(deps: AppDependencies): FastifyInstance {
 
   const authService = new AuthService(deps.database, deps.jwt);
   const adminService = new AdminService(deps.database);
+  const plantaService = new PlantaService(deps.database, deps.objectStorage);
   const withAuth = createAuthHandler(deps.jwt.secret, setTraceContext);
 
   registerAuthRoutes(app, authService, withAuth, setTraceContext);
   registerAdminRoutes(app, adminService, withAuth, setTraceContext);
+  registerPlantaRoutes(app, plantaService, withAuth, setTraceContext);
 
   return app;
 }

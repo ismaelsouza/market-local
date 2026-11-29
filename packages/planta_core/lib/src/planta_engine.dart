@@ -1,14 +1,23 @@
-import 'metric_point.dart';
+import 'dart:math' as math;
 
-/// Nucleo deterministico para geometria e snapping metrico da `Planta`.
+import 'metric_point.dart';
+import 'planta_models.dart';
+
+/// Nucleo deterministico para geometria, snapping, geracao de `Posicao`s e assistentes da `Planta`.
 class PlantaEngine {
   PlantaEngine._();
 
   static const double gridStepMeters = 0.25;
+  static const double corridorStopOffsetMeters = 0.5;
 
   static double snapScalar(double value) {
     final double snapped = (value / gridStepMeters).roundToDouble() * gridStepMeters;
     return snapped == 0.0 ? 0.0 : snapped;
+  }
+
+  static double snapPositiveDimension(double value) {
+    final double snapped = snapScalar(value);
+    return snapped < gridStepMeters ? gridStepMeters : snapped;
   }
 
   static MetricPoint snapPoint(MetricPoint point) {
@@ -26,5 +35,408 @@ class PlantaEngine {
     }
     final int normalized = degrees % 360;
     return normalized < 0 ? normalized + 360 : normalized;
+  }
+
+  /// Ajusta coordenadas, dimensoes positivas e rotacao ortogonal de qualquer bloco para a grade de `0,25 m`.
+  static PlantaBlock snapBlock(PlantaBlock block) {
+    switch (block) {
+      case final WalkableBoundaryBlock b:
+        return b.copyWith(
+          x: snapScalar(b.x),
+          y: snapScalar(b.y),
+          width: snapPositiveDimension(b.width),
+          height: snapPositiveDimension(b.height),
+        );
+      case final OpeningBlock b:
+        return b.copyWith(
+          x: snapScalar(b.x),
+          y: snapScalar(b.y),
+          width: snapPositiveDimension(b.width),
+          rotation: normalizeOrthogonalAngle(b.rotation),
+        );
+      case final GondolaRunBlock b:
+        return b.copyWith(
+          x: snapScalar(b.x),
+          y: snapScalar(b.y),
+          length: snapPositiveDimension(b.length),
+          depth: snapPositiveDimension(b.depth),
+          rotation: normalizeOrthogonalAngle(b.rotation),
+          modulos: b.modulos < 1 ? 1 : b.modulos,
+        );
+      case final FixtureBlock b:
+        return b.copyWith(
+          x: snapScalar(b.x),
+          y: snapScalar(b.y),
+          width: snapPositiveDimension(b.width),
+          height: snapPositiveDimension(b.height),
+          rotation: normalizeOrthogonalAngle(b.rotation),
+        );
+      case final SectionBlock b:
+        return b.copyWith(
+          x: snapScalar(b.x),
+          y: snapScalar(b.y),
+          width: snapPositiveDimension(b.width),
+          height: snapPositiveDimension(b.height),
+        );
+      case final AnchorBlock b:
+        return b.copyWith(
+          x: snapScalar(b.x),
+          y: snapScalar(b.y),
+          rotation: normalizeOrthogonalAngle(b.rotation),
+        );
+    }
+  }
+
+  /// Retorna a caixa delimitadora alinhada aos eixos de um bloco considerando sua rotacao.
+  static MetricRect footprintOf(PlantaBlock block) {
+    switch (block) {
+      case final WalkableBoundaryBlock b:
+        return MetricRect(x: b.x, y: b.y, width: b.width, height: b.height);
+      case final SectionBlock b:
+        return MetricRect(x: b.x, y: b.y, width: b.width, height: b.height);
+      case final GondolaRunBlock b:
+        final int rot = normalizeOrthogonalAngle(b.rotation);
+        final bool vertical = rot == 90 || rot == 270;
+        return MetricRect(
+          x: b.x,
+          y: b.y,
+          width: vertical ? b.depth : b.length,
+          height: vertical ? b.length : b.depth,
+        );
+      case final FixtureBlock b:
+        final int rot = normalizeOrthogonalAngle(b.rotation);
+        final bool vertical = rot == 90 || rot == 270;
+        return MetricRect(
+          x: b.x,
+          y: b.y,
+          width: vertical ? b.height : b.width,
+          height: vertical ? b.width : b.height,
+        );
+      case final OpeningBlock b:
+        final int rot = normalizeOrthogonalAngle(b.rotation);
+        final bool vertical = rot == 90 || rot == 270;
+        return MetricRect(
+          x: b.x,
+          y: b.y,
+          width: vertical ? gridStepMeters : b.width,
+          height: vertical ? b.width : gridStepMeters,
+        );
+      case final AnchorBlock b:
+        return MetricRect(x: b.x, y: b.y, width: 0, height: 0);
+    }
+  }
+
+  /// Calcula o fator `metrosPorPixel` a partir de dois pontos e distancia real na referencia.
+  static double calibrateReferenceScale({
+    required MetricPoint pontoAPx,
+    required MetricPoint pontoBPx,
+    required double distanciaMetros,
+  }) {
+    if (distanciaMetros <= 0) {
+      throw ArgumentError.value(
+        distanciaMetros,
+        'distanciaMetros',
+        'A distancia real da regua deve ser maior que zero.',
+      );
+    }
+    final double pixelDistance = pontoAPx.distanceTo(pontoBPx);
+    if (pixelDistance <= 0) {
+      throw ArgumentError('Os dois pontos da regua de calibracao devem ser distintos.');
+    }
+    return distanciaMetros / pixelDistance;
+  }
+
+  /// Converte um ponto em pixels da imagem/PDF de referencia para coordenadas metricas encaixadas na grade.
+  static MetricPoint pixelToMetric(
+    MetricPoint pointPx, {
+    required double metrosPerPixel,
+    MetricPoint originPx = const MetricPoint(0, 0),
+  }) {
+    if (metrosPerPixel <= 0) {
+      throw ArgumentError.value(metrosPerPixel, 'metrosPerPixel', 'Escala deve ser positiva.');
+    }
+    return snapPoint(
+      MetricPoint(
+        (pointPx.x - originPx.x) * metrosPerPixel,
+        (pointPx.y - originPx.y) * metrosPerPixel,
+      ),
+    );
+  }
+
+  /// Gera `Posicao`s e pontos de parada adjacentes em corredor para todos os `gondola_run`.
+  static List<GeneratedPosicao> generatePosicoes(PlantaDocument document) {
+    final List<GeneratedPosicao> result = [];
+    for (final block in document.blocks) {
+      if (block is! GondolaRunBlock) continue;
+
+      final GondolaRunBlock snapped = snapBlock(block) as GondolaRunBlock;
+      final MetricRect rect = footprintOf(snapped);
+      final int rot = snapped.rotation;
+      final int modulos = snapped.modulos;
+      final List<String> activeSides = switch (snapped.lados) {
+        GondolaLados.ambos => const ['esquerda', 'direita'],
+        GondolaLados.esquerda => const ['esquerda'],
+        GondolaLados.direita => const ['direita'],
+      };
+
+      for (final lado in activeSides) {
+        for (int index = 1; index <= modulos; index++) {
+          final String id = '${snapped.id}:$lado:$index';
+          if (snapped.removedPosicaoIds.contains(id)) continue;
+
+          final double fraction = (index - 0.5) / modulos;
+          final ({MetricPoint ponto, MetricPoint parada}) coords =
+              _computeModuleCoords(
+            rect: rect,
+            length: snapped.length,
+            rotation: rot,
+            lado: lado,
+            fraction: fraction,
+          );
+
+          final String ladoTag = lado == 'esquerda' ? 'E' : 'D';
+          final String codigo =
+              '${snapped.corredor}-$ladoTag${index.toString().padLeft(2, '0')}';
+
+          result.add(
+            GeneratedPosicao(
+              id: id,
+              gondolaId: snapped.id,
+              codigo: codigo,
+              corredor: snapped.corredor,
+              lado: lado,
+              secaoId: snapped.secaoId,
+              ponto: coords.ponto,
+              parada: coords.parada,
+            ),
+          );
+        }
+      }
+    }
+    return result;
+  }
+
+  static ({MetricPoint ponto, MetricPoint parada}) _computeModuleCoords({
+    required MetricRect rect,
+    required double length,
+    required int rotation,
+    required String lado,
+    required double fraction,
+  }) {
+    final bool isLeft = lado == 'esquerda';
+    switch (rotation) {
+      case 0:
+        final double px = rect.left + fraction * length;
+        final double faceY = isLeft ? rect.top : rect.bottom;
+        final double stopY =
+            isLeft ? faceY - corridorStopOffsetMeters : faceY + corridorStopOffsetMeters;
+        return (
+          ponto: snapPoint(MetricPoint(px, faceY)),
+          parada: snapPoint(MetricPoint(px, stopY)),
+        );
+      case 180:
+        final double px = rect.right - fraction * length;
+        final double faceY = isLeft ? rect.bottom : rect.top;
+        final double stopY =
+            isLeft ? faceY + corridorStopOffsetMeters : faceY - corridorStopOffsetMeters;
+        return (
+          ponto: snapPoint(MetricPoint(px, faceY)),
+          parada: snapPoint(MetricPoint(px, stopY)),
+        );
+      case 90:
+        final double py = rect.top + fraction * length;
+        final double faceX = isLeft ? rect.right : rect.left;
+        final double stopX =
+            isLeft ? faceX + corridorStopOffsetMeters : faceX - corridorStopOffsetMeters;
+        return (
+          ponto: snapPoint(MetricPoint(faceX, py)),
+          parada: snapPoint(MetricPoint(stopX, py)),
+        );
+      case 270:
+        final double py = rect.bottom - fraction * length;
+        final double faceX = isLeft ? rect.left : rect.right;
+        final double stopX =
+            isLeft ? faceX - corridorStopOffsetMeters : faceX + corridorStopOffsetMeters;
+        return (
+          ponto: snapPoint(MetricPoint(faceX, py)),
+          parada: snapPoint(MetricPoint(stopX, py)),
+        );
+      default:
+        throw StateError('Rotacao nao normalizada: $rotation');
+    }
+  }
+
+  /// Gera uma `Planta` parametrica valida em grade metrica com `N` corredores paralelos.
+  static PlantaDocument generateParallelAisles({
+    required double larguraLoja,
+    required double profundidadeLoja,
+    required int quantidadeCorredores,
+    double larguraCorredor = 2.0,
+    double profundidadeGondola = 1.0,
+    int modulosPorGondola = 4,
+  }) {
+    if (quantidadeCorredores < 1) {
+      throw ArgumentError.value(
+        quantidadeCorredores,
+        'quantidadeCorredores',
+        'Informe ao menos 1 corredor paralelo.',
+      );
+    }
+
+    final double snappedCorridor = math.max(
+      snapPositiveDimension(larguraCorredor),
+      1.5,
+    );
+    final double snappedDepth = snapPositiveDimension(profundidadeGondola);
+    final int rowCount = quantidadeCorredores + 1;
+    const double frontBackMargin = 2.0;
+    const double sideMargin = 2.0;
+
+    final double minWidth = 6.0;
+    final double effectiveWidth =
+        math.max(snapPositiveDimension(larguraLoja), minWidth);
+
+    final double requiredDepth = (frontBackMargin * 2) +
+        (rowCount * snappedDepth) +
+        (quantidadeCorredores * snappedCorridor);
+    final double effectiveDepth =
+        math.max(snapPositiveDimension(profundidadeLoja), requiredDepth);
+
+    final double gondolaLength =
+        snapPositiveDimension(effectiveWidth - (sideMargin * 2));
+    final double entranceWidth = math.min(3.0, effectiveWidth - 1.0);
+    final double entranceX = snapScalar((effectiveWidth - entranceWidth) / 2);
+
+    final List<PlantaBlock> blocks = [
+      WalkableBoundaryBlock(
+        id: 'wb-1',
+        x: 0,
+        y: 0,
+        width: effectiveWidth,
+        height: effectiveDepth,
+        label: 'Salao Principal',
+      ),
+      OpeningBlock(
+        id: 'open-main',
+        x: entranceX,
+        y: 0,
+        width: snapPositiveDimension(entranceWidth),
+        rotation: 0,
+        kind: OpeningKind.entradaPrincipal,
+        label: 'Entrada Principal',
+      ),
+      SectionBlock(
+        id: 'sec-1',
+        x: sideMargin,
+        y: frontBackMargin,
+        width: gondolaLength,
+        height: snapPositiveDimension(
+          (rowCount * snappedDepth) + (quantidadeCorredores * snappedCorridor),
+        ),
+        nome: 'Mercearia Geral',
+        corHex: '#E8F0FE',
+      ),
+    ];
+
+    for (int row = 0; row < rowCount; row++) {
+      final double y = frontBackMargin + row * (snappedDepth + snappedCorridor);
+      final String corredorCode = 'C${(row + 1).toString().padLeft(2, '0')}';
+      blocks.add(
+        GondolaRunBlock(
+          id: 'gond-${row + 1}',
+          x: sideMargin,
+          y: snapScalar(y),
+          length: gondolaLength,
+          depth: snappedDepth,
+          rotation: 0,
+          corredor: corredorCode,
+          modulos: modulosPorGondola < 1 ? 1 : modulosPorGondola,
+          lados: GondolaLados.ambos,
+          secaoId: 'sec-1',
+        ),
+      );
+    }
+
+    // Distribui Ancoras ativas evitando sobreposicao com Gondolas para garantir alcance <= 15 m.
+    final List<MetricRect> obstacleRects = [
+      for (final block in blocks)
+        if (block is GondolaRunBlock || block is FixtureBlock) footprintOf(block),
+    ];
+
+    bool hitsObstacle(double x, double y) {
+      for (final rect in obstacleRects) {
+        if (rect.containsPoint(MetricPoint(x, y), epsilon: 1e-6)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    double? findSafeAnchorY(double ax, double candidateY) {
+      if (!hitsObstacle(ax, candidateY)) return candidateY;
+      for (final rect in obstacleRects) {
+        if (rect.containsPoint(MetricPoint(ax, candidateY), epsilon: 1e-6)) {
+          final List<double> candidates = [
+            snapScalar(rect.top - snappedCorridor / 2),
+            snapScalar(rect.bottom + snappedCorridor / 2),
+            snapScalar(rect.top - gridStepMeters),
+            snapScalar(rect.bottom + gridStepMeters),
+          ];
+          for (final cy in candidates) {
+            if (cy >= 0.5 &&
+                cy <= effectiveDepth - 0.5 &&
+                !hitsObstacle(ax, cy)) {
+              return cy;
+            }
+          }
+        }
+      }
+      for (final fallback in [0.5, effectiveDepth - 0.5]) {
+        final double snappedFallback = snapScalar(fallback);
+        if (!hitsObstacle(ax, snappedFallback)) return snappedFallback;
+      }
+      return null;
+    }
+
+    final List<double> anchorXs = [];
+    for (double ax = 1.0; ax <= effectiveWidth - 1.0; ax += 10.0) {
+      anchorXs.add(snapScalar(ax));
+    }
+    if (anchorXs.isEmpty) {
+      anchorXs.add(snapScalar(effectiveWidth / 2));
+    }
+
+    final List<double> anchorYs = [];
+    for (double ay = 1.0; ay <= effectiveDepth - 1.0; ay += 10.0) {
+      anchorYs.add(snapScalar(ay));
+    }
+    if (anchorYs.isEmpty) {
+      anchorYs.add(1.0);
+    }
+
+    final Set<String> emittedAnchorCoords = {};
+    int anchorSeq = 1;
+    for (final ay in anchorYs) {
+      for (final ax in anchorXs) {
+        final double? safeY = findSafeAnchorY(ax, ay);
+        if (safeY == null) continue;
+        final String coordKey =
+            '${ax.toStringAsFixed(2)},${safeY.toStringAsFixed(2)}';
+        if (!emittedAnchorCoords.add(coordKey)) continue;
+        blocks.add(
+          AnchorBlock(
+            id: 'anc-$anchorSeq',
+            codigo: 'ANC-${anchorSeq.toString().padLeft(2, '0')}',
+            x: ax,
+            y: safeY,
+            rotation: 0,
+            ativa: true,
+          ),
+        );
+        anchorSeq++;
+      }
+    }
+
+    return PlantaDocument(schemaVersion: 1, blocks: blocks);
   }
 }

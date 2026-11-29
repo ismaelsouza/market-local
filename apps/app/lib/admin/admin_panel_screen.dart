@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../design_system/wayfinder_theme.dart';
 import '../design_system/wayfinder_tokens.dart';
+import '../planta_editor/planta_api_client.dart';
+import '../planta_editor/planta_editor_screen.dart';
+import '../planta_editor/reference_file_picker.dart';
 import 'admin_models.dart';
 import 'admin_session_controller.dart';
 
@@ -8,9 +11,13 @@ class AdminPanelScreen extends StatefulWidget {
   const AdminPanelScreen({
     super.key,
     required this.controller,
+    this.plantaApiClient,
+    this.referenceFilePicker,
   });
 
   final AdminSessionController controller;
+  final PlantaApiClient? plantaApiClient;
+  final ReferenceFilePicker? referenceFilePicker;
 
   @override
   State<AdminPanelScreen> createState() => _AdminPanelScreenState();
@@ -666,6 +673,30 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         color: WayfinderTokens.ink600,
                       ),
                     ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    key: Key('open-planta-editor-${loja.id}'),
+                    onPressed: () {
+                      final client = widget.plantaApiClient ??
+                          HttpPlantaApiClient(
+                            baseUrl: const String.fromEnvironment(
+                              'API_BASE_URL',
+                              defaultValue: 'http://127.0.0.1:3333',
+                            ),
+                          );
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => PlantaEditorScreen(
+                            loja: loja,
+                            apiClient: client,
+                            sessionController: widget.controller,
+                            referenceFilePicker: widget.referenceFilePicker,
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Editor de Planta'),
+                  ),
                 ],
               ),
             ),

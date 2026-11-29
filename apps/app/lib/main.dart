@@ -8,6 +8,7 @@ import 'design_system/wayfinder_theme.dart';
 import 'design_system/wayfinder_tokens.dart';
 import 'design_system/widgets/posicao_signage_pill.dart';
 import 'design_system/widgets/rede_loja_badge.dart';
+import 'planta_editor/planta_api_client.dart';
 
 const String _apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -20,9 +21,14 @@ void main() {
 
 /// Aplicacao base Wayfinder integrando sistema visual, `planta_core` e painel admin.
 class WayfinderApp extends StatelessWidget {
-  const WayfinderApp({super.key, this.adminApiClient});
+  const WayfinderApp({
+    super.key,
+    this.adminApiClient,
+    this.plantaApiClient,
+  });
 
   final AdminApiClient? adminApiClient;
+  final PlantaApiClient? plantaApiClient;
 
   @override
   Widget build(BuildContext context) {
@@ -59,8 +65,11 @@ class WayfinderApp extends StatelessWidget {
                               AdminSessionController(apiClient: client);
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  AdminPanelScreen(controller: controller),
+                              builder: (_) => AdminPanelScreen(
+                                controller: controller,
+                                plantaApiClient: plantaApiClient ??
+                                    HttpPlantaApiClient(baseUrl: _apiBaseUrl),
+                              ),
                             ),
                           );
                         },

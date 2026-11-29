@@ -23,6 +23,6 @@ export function createTestObjectStorage(): S3ObjectStorage {
 
 export async function truncateAdminTables(db: DatabaseClient): Promise<void> {
   await db.query(
-    "TRUNCATE refresh_tokens, operador_lojas, admin_accounts, lojas, redes RESTART IDENTITY CASCADE",
+    "TRUNCATE alocacoes, produtos, posicoes, planta_versoes, plantas, refresh_tokens, operador_lojas, admin_accounts, lojas, redes RESTART IDENTITY CASCADE",
   );
 }

@@ -13,6 +13,7 @@ dependencies:
   http: ^1.3.0
   planta_core:
     path: ../../packages/planta_core
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
