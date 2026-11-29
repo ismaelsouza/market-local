@@ -174,6 +174,7 @@ describe("Planta 2D API, validacao server-side, impacto de Posicao e rollback (P
   const authService = new AuthService(db, TEST_JWT_CONFIG);
 
   let platformToken = "";
+  let redeAId = "";
   let redeAToken = "";
   let redeBToken = "";
   let operadorAToken = "";
@@ -211,6 +212,7 @@ describe("Planta 2D API, validacao server-side, impacto de Posicao e rollback (P
         payload: { nome: "Rede Norte", slug: "rede-norte" },
       })
     ).json();
+    redeAId = redeA.id as string;
     const redeB = (
       await app.inject({
         method: "POST",
@@ -533,16 +535,16 @@ describe("Planta 2D API, validacao server-side, impacto de Posicao e rollback (P
     const targetPosicaoId = "gond-1:esquerda:1";
     const prod1 = (
       await db.query<{ id: string }>(
-        `INSERT INTO produtos (loja_id, codigo_externo, nome, disponivel)
+        `INSERT INTO produtos (rede_id, codigo_interno, nome, disponivel)
          VALUES ($1, 'PROD-1', 'Cafe Torrado', TRUE) RETURNING id`,
-        [lojaA1Id],
+        [redeAId],
       )
     ).rows[0];
     const prod2 = (
       await db.query<{ id: string }>(
-        `INSERT INTO produtos (loja_id, codigo_externo, nome, disponivel)
+        `INSERT INTO produtos (rede_id, codigo_interno, nome, disponivel)
          VALUES ($1, 'PROD-2', 'Acucar Cristal', TRUE) RETURNING id`,
-        [lojaA1Id],
+        [redeAId],
       )
     ).rows[0];
     if (!prod1 || !prod2) {
@@ -596,8 +598,8 @@ describe("Planta 2D API, validacao server-side, impacto de Posicao e rollback (P
     expect(remainingAlocs.rows[0]?.total).toBe("0");
 
     const remainingProds = await db.query<{ id: string; disponivel: boolean }>(
-      "SELECT id, disponivel FROM produtos WHERE loja_id = $1 ORDER BY codigo_externo",
-      [lojaA1Id],
+      "SELECT id, disponivel FROM produtos WHERE rede_id = $1 ORDER BY codigo_interno",
+      [redeAId],
     );
     expect(remainingProds.rows).toHaveLength(2);
     expect(remainingProds.rows.every((p) => p.disponivel)).toBe(true);

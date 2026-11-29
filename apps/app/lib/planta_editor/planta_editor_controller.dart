@@ -44,6 +44,8 @@ class PlantaEditorController extends ChangeNotifier {
     warnings: [],
   );
   List<GeneratedPosicao> _posicoes = const [];
+  List<AnchorSuggestion> _suggestions = const [];
+  List<String> _retiredAnchorCodes = const [];
   String? _selectedBlockId;
   int _versaoPlanta = 0;
   bool _hasPersistedPlanta = false;
@@ -76,6 +78,8 @@ class PlantaEditorController extends ChangeNotifier {
   List<PlantaVersaoSummary> get versoes => _versoes;
   ValidationReport get validation => _validation;
   List<GeneratedPosicao> get posicoes => _posicoes;
+  List<AnchorSuggestion> get suggestions => _suggestions;
+  List<String> get retiredAnchorCodes => _retiredAnchorCodes;
   String? get selectedBlockId => _selectedBlockId;
   int get versaoPlanta => _versaoPlanta;
   bool get isDirty => _isDirty;
@@ -133,7 +137,11 @@ class PlantaEditorController extends ChangeNotifier {
       );
       if (_disposed) return;
       if (workspace.planta != null) {
-        _applyWorkspaceRecord(workspace.planta!, workspace.versoes);
+        _applyWorkspaceRecord(
+          workspace.planta!,
+          workspace.versoes,
+          retiredAnchorCodes: workspace.retiredAnchorCodes,
+        );
         if (workspace.planta!.referenciaFundo != null) {
           final downloaded = await sessionController.runAuthenticated(
             (token) => apiClient.downloadReferenceBackground(
@@ -306,8 +314,12 @@ class PlantaEditorController extends ChangeNotifier {
         isUnauthorized: _isUnauthorizedError,
       );
 
-      _applyWorkspaceRecord(saved, _versoes);
-      _referenciaFundo = saved.referenciaFundo ?? calibrated;
+      _applyWorkspaceRecord(
+        saved.planta,
+        _versoes,
+        retiredAnchorCodes: saved.retiredAnchorCodes,
+      );
+      _referenciaFundo = saved.planta.referenciaFundo ?? calibrated;
       _referenceBytes = bytes;
       _referenceContentType = upload.contentType;
       _previousReferenceBytes = null;
@@ -408,12 +420,132 @@ class PlantaEditorController extends ChangeNotifier {
     final ay = entrance != null ? entrance.y + 1.5 : 1.5;
     return AnchorBlock(
       id: 'anc-$seq',
-      codigo: 'ANC-${seq.toString().padLeft(2, '0')}',
+      codigo: _nextAnchorCode(),
       x: ax,
       y: ay,
       rotation: 0,
       ativa: true,
+      tagId: _nextAnchorTagId(),
     );
+  }
+
+  String _nextAnchorCode() {
+    final used = <String>{
+      ..._retiredAnchorCodes,
+      for (final b in _document.blocks.whereType<AnchorBlock>()) b.codigo,
+    };
+    int idx = 1;
+    while (used.contains('ANC-${idx.toString().padLeft(2, '0')}')) {
+      idx++;
+    }
+    return 'ANC-${idx.toString().padLeft(2, '0')}';
+  }
+
+  int _nextAnchorTagId() {
+    final used = <int>{
+      for (final b in _document.blocks.whereType<AnchorBlock>())
+        if (b.tagId != null) b.tagId!,
+    };
+    int tagId = 1;
+    while (used.contains(tagId)) {
+      tagId++;
+    }
+    return tagId;
+  }
+
+  void acceptAnchorSuggestion(AnchorSuggestion suggestion) {
+    final seq = _nextBlockSequence();
+    final block = AnchorBlock(
+      id: 'anc-$seq',
+      codigo: _nextAnchorCode(),
+      x: suggestion.x,
+      y: suggestion.y,
+      rotation: suggestion.rotation,
+      ativa: true,
+      tamanhoCm: 14.0,
+      familia: AnchorFamily.tagStandard41h12,
+      tagId: _nextAnchorTagId(),
+    );
+    final snapped = PlantaEngine.snapBlock(block);
+    _document = _document.copyWith(blocks: [..._document.blocks, snapped]);
+    _selectedBlockId = snapped.id;
+    _isDirty = true;
+    _errorMessage = null;
+    _statusMessage = 'Ancora ${(snapped as AnchorBlock).codigo} adicionada.';
+    _recomputeDerived();
+    _safeNotifyListeners();
+  }
+
+  Future<void> deactivateSelectedAnchor() async {
+    final target = selectedBlock;
+    if (target is! AnchorBlock) return;
+    await _runBusy(() async {
+      if (!_hasPersistedPlanta || _isDirty) {
+        final saved = await sessionController.runAuthenticated(
+          (token) => apiClient.saveDraft(
+            accessToken: token,
+            lojaId: loja.id,
+            rascunho: _document,
+            referenciaFundo: _referenciaFundo,
+          ),
+          isUnauthorized: _isUnauthorizedError,
+        );
+        _applyWorkspaceRecord(
+          saved.planta,
+          _versoes,
+          retiredAnchorCodes: saved.retiredAnchorCodes,
+        );
+      }
+
+      final result = await sessionController.runAuthenticated(
+        (token) => apiClient.deactivateAnchor(
+          accessToken: token,
+          lojaId: loja.id,
+          anchorId: target.id,
+        ),
+        isUnauthorized: _isUnauthorizedError,
+      );
+      _applyWorkspaceRecord(
+        result.planta,
+        _versoes,
+        retiredAnchorCodes: result.retiredAnchorCodes,
+      );
+      _statusMessage =
+          'Ancora ${target.codigo} desativada (codigo reservado permanentemente).';
+    });
+  }
+
+  Future<DownloadedReferenceFile?> fetchAnchorsPdf({
+    List<String>? anchorIds,
+  }) async {
+    DownloadedReferenceFile? file;
+    await _runBusy(() async {
+      file = await sessionController.runAuthenticated(
+        (token) => apiClient.downloadAnchorsPdf(
+          accessToken: token,
+          lojaId: loja.id,
+          anchorIds: anchorIds,
+        ),
+        isUnauthorized: _isUnauthorizedError,
+      );
+      _statusMessage = 'PDF de Ancoras A4 pronto.';
+    });
+    return file;
+  }
+
+  Future<DownloadedReferenceFile?> fetchEntryPosterPdf() async {
+    DownloadedReferenceFile? file;
+    await _runBusy(() async {
+      file = await sessionController.runAuthenticated(
+        (token) => apiClient.downloadEntryPosterPdf(
+          accessToken: token,
+          lojaId: loja.id,
+        ),
+        isUnauthorized: _isUnauthorizedError,
+      );
+      _statusMessage = 'Cartaz QR de entrada A4 pronto.';
+    });
+    return file;
   }
 
   void moveBlock(String blockId, double newX, double newY) {
@@ -558,7 +690,11 @@ class PlantaEditorController extends ChangeNotifier {
           ),
           isUnauthorized: _isUnauthorizedError,
         );
-        _applyWorkspaceRecord(saved, _versoes);
+        _applyWorkspaceRecord(
+          saved.planta,
+          _versoes,
+          retiredAnchorCodes: saved.retiredAnchorCodes,
+        );
         _statusMessage = 'Rascunho da Planta salvo.';
         outcome = const PlantaSaveOutcome(succeeded: true);
       } on PlantaApiException catch (e) {
@@ -599,7 +735,11 @@ class PlantaEditorController extends ChangeNotifier {
             ),
             isUnauthorized: _isUnauthorizedError,
           );
-          _applyWorkspaceRecord(saved, _versoes);
+          _applyWorkspaceRecord(
+            saved.planta,
+            _versoes,
+            retiredAnchorCodes: saved.retiredAnchorCodes,
+          );
         } on PlantaApiException catch (e) {
           if (e.statusCode == 409 &&
               e.code == 'POSICAO_REMOVAL_CONFIRMATION_REQUIRED') {
@@ -621,7 +761,11 @@ class PlantaEditorController extends ChangeNotifier {
         isUnauthorized: _isUnauthorizedError,
       );
       if (workspace.planta != null) {
-        _applyWorkspaceRecord(workspace.planta!, workspace.versoes);
+        _applyWorkspaceRecord(
+          workspace.planta!,
+          workspace.versoes,
+          retiredAnchorCodes: workspace.retiredAnchorCodes,
+        );
         _statusMessage =
             'Planta publicada na versao_planta ${workspace.planta!.versaoPlanta}.';
       }
@@ -641,7 +785,11 @@ class PlantaEditorController extends ChangeNotifier {
         isUnauthorized: _isUnauthorizedError,
       );
       if (workspace.planta != null) {
-        _applyWorkspaceRecord(workspace.planta!, workspace.versoes);
+        _applyWorkspaceRecord(
+          workspace.planta!,
+          workspace.versoes,
+          retiredAnchorCodes: workspace.retiredAnchorCodes,
+        );
         _statusMessage =
             'Rollback para versao $versao concluido (versao_planta ${workspace.planta!.versaoPlanta}).';
       }
@@ -650,8 +798,9 @@ class PlantaEditorController extends ChangeNotifier {
 
   void _applyWorkspaceRecord(
     PlantaRecord record,
-    List<PlantaVersaoSummary> versoes,
-  ) {
+    List<PlantaVersaoSummary> versoes, {
+    List<String>? retiredAnchorCodes,
+  }) {
     _document = record.rascunho;
     _referenciaFundo = record.referenciaFundo;
     if (record.referenciaFundo == null) {
@@ -660,6 +809,9 @@ class PlantaEditorController extends ChangeNotifier {
     }
     _versaoPlanta = record.versaoPlanta;
     _versoes = versoes;
+    if (retiredAnchorCodes != null) {
+      _retiredAnchorCodes = retiredAnchorCodes;
+    }
     _hasPersistedPlanta = true;
     _isDirty = false;
     _recomputeDerived();
@@ -668,6 +820,7 @@ class PlantaEditorController extends ChangeNotifier {
   void _recomputeDerived() {
     _validation = PlantaValidator.validate(_document);
     _posicoes = PlantaEngine.generatePosicoes(_document);
+    _suggestions = PlantaEngine.suggestAnchors(_document);
   }
 
   Future<void> _runBusy(Future<void> Function() action) async {

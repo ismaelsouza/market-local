@@ -18,4 +18,11 @@ class PickedReferenceFile {
 
 typedef ReferenceFilePicker = Future<PickedReferenceFile?> Function();
 
+typedef AcceptedFilePicker = Future<PickedReferenceFile?> Function({
+  required String accept,
+});
+
 Future<PickedReferenceFile?> pickReferenceFile() => impl.pickReferenceFileImpl();
+
+Future<PickedReferenceFile?> pickFileWithAccept({required String accept}) =>
+    impl.pickFileWithAcceptImpl(accept: accept);

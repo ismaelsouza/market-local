@@ -92,6 +92,7 @@ void main() {
           jsonEncode({
             'planta': _samplePlantaJson(versaoPlanta: 2),
             'removed_alocacoes_produtos_count': 4,
+            'retired_anchor_codes': ['ANC-08'],
           }),
           200,
         );
@@ -158,8 +159,38 @@ void main() {
                 'publicada_em': '2026-11-28T13:00:00.000Z',
               },
             ],
+            'retired_anchor_codes': ['ANC-09'],
           }),
           200,
+        );
+      }
+
+      if (request.method == 'POST' &&
+          request.url.path == '/lojas/l1/planta/ancoras/anc-1/desativar') {
+        return http.Response(
+          jsonEncode({
+            'planta': _samplePlantaJson(versaoPlanta: 5),
+            'retired_anchor_codes': ['ANC-01', 'ANC-09'],
+          }),
+          200,
+        );
+      }
+
+      if (request.method == 'GET' &&
+          request.url.path == '/lojas/l1/planta/ancoras/pdf') {
+        return http.Response.bytes(
+          Uint8List.fromList([0x25, 0x50, 0x44, 0x46]),
+          200,
+          headers: {'content-type': 'application/pdf'},
+        );
+      }
+
+      if (request.method == 'GET' &&
+          request.url.path == '/lojas/l1/cartaz-entrada/pdf') {
+        return http.Response.bytes(
+          Uint8List.fromList([0x25, 0x50, 0x44, 0x46, 0x2D]),
+          200,
+          headers: {'content-type': 'application/pdf'},
         );
       }
 
@@ -208,7 +239,8 @@ void main() {
       rascunho: doc,
       confirmarRemocaoPosicoes: true,
     );
-    expect(saved.versaoPlanta, 2);
+    expect(saved.planta.versaoPlanta, 2);
+    expect(saved.retiredAnchorCodes, ['ANC-08']);
 
     final uploaded = await client.uploadReferenceBackground(
       accessToken: 'tok-1',
@@ -239,6 +271,30 @@ void main() {
       versao: 2,
     );
     expect(rolledBack.planta?.versaoPlanta, 5);
-    expect(calls.length, 8);
+    expect(rolledBack.retiredAnchorCodes, ['ANC-09']);
+
+    final deactivated = await client.deactivateAnchor(
+      accessToken: 'tok-1',
+      lojaId: 'l1',
+      anchorId: 'anc-1',
+    );
+    expect(deactivated.planta.versaoPlanta, 5);
+    expect(deactivated.retiredAnchorCodes, ['ANC-01', 'ANC-09']);
+
+    final anchorsPdf = await client.downloadAnchorsPdf(
+      accessToken: 'tok-1',
+      lojaId: 'l1',
+      anchorIds: const ['anc-1'],
+    );
+    expect(anchorsPdf.contentType, 'application/pdf');
+    expect(anchorsPdf.bytes, Uint8List.fromList([0x25, 0x50, 0x44, 0x46]));
+
+    final posterPdf = await client.downloadEntryPosterPdf(
+      accessToken: 'tok-1',
+      lojaId: 'l1',
+    );
+    expect(posterPdf.contentType, 'application/pdf');
+    expect(posterPdf.bytes, Uint8List.fromList([0x25, 0x50, 0x44, 0x46, 0x2D]));
+    expect(calls.length, 11);
   });
 }

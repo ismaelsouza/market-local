@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../design_system/wayfinder_theme.dart';
 import '../design_system/wayfinder_tokens.dart';
+import '../catalogo/catalogo_api_client.dart';
+import '../catalogo/catalogo_produtos_screen.dart';
+import '../planta_editor/file_downloader.dart';
 import '../planta_editor/planta_api_client.dart';
 import '../planta_editor/planta_editor_screen.dart';
 import '../planta_editor/reference_file_picker.dart';
@@ -12,12 +15,18 @@ class AdminPanelScreen extends StatefulWidget {
     super.key,
     required this.controller,
     this.plantaApiClient,
+    this.catalogoApiClient,
     this.referenceFilePicker,
+    this.acceptedFilePicker,
+    this.fileDownloader,
   });
 
   final AdminSessionController controller;
   final PlantaApiClient? plantaApiClient;
+  final CatalogoApiClient? catalogoApiClient;
   final ReferenceFilePicker? referenceFilePicker;
+  final AcceptedFilePicker? acceptedFilePicker;
+  final FileDownloader? fileDownloader;
 
   @override
   State<AdminPanelScreen> createState() => _AdminPanelScreenState();
@@ -469,6 +478,45 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     );
   }
 
+  Widget _buildCatalogoShortcutCard() {
+    return _SectionCard(
+      title: 'Catalogo Base de Produtos da Rede',
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Mantenha Produtos com codigo_interno, 0..N EANs, sinonimos, fotos S3 e importacao CSV.',
+            ),
+          ),
+          const SizedBox(width: 12),
+          ElevatedButton(
+            key: const Key('open-catalogo-btn'),
+            onPressed: () {
+              final client = widget.catalogoApiClient ??
+                  HttpCatalogoApiClient(
+                    baseUrl: const String.fromEnvironment(
+                      'API_BASE_URL',
+                      defaultValue: 'http://127.0.0.1:3333',
+                    ),
+                  );
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => CatalogoProdutosScreen(
+                    apiClient: client,
+                    sessionController: widget.controller,
+                    acceptedFilePicker: widget.acceptedFilePicker,
+                    fileDownloader: widget.fileDownloader,
+                  ),
+                ),
+              );
+            },
+            child: const Text('Catalogo de Produtos'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildRedeAdminView() {
     final lojas = widget.controller.lojas;
     final operadores = widget.controller.operadores;
@@ -479,6 +527,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _buildCatalogoShortcutCard(),
+        const SizedBox(height: 16),
         _SectionCard(
           title: 'Lojas da Rede (${lojas.length})',
           child: _buildLojaList(lojas),
@@ -617,9 +667,16 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
 
   Widget _buildOperadorView() {
     final lojas = widget.controller.lojas;
-    return _SectionCard(
-      title: 'Lojas Atribuidas (${lojas.length})',
-      child: _buildLojaList(lojas),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildCatalogoShortcutCard(),
+        const SizedBox(height: 16),
+        _SectionCard(
+          title: 'Lojas Atribuidas (${lojas.length})',
+          child: _buildLojaList(lojas),
+        ),
+      ],
     );
   }
 
@@ -691,6 +748,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             apiClient: client,
                             sessionController: widget.controller,
                             referenceFilePicker: widget.referenceFilePicker,
+                            fileDownloader: widget.fileDownloader,
                           ),
                         ),
                       );

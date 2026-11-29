@@ -439,4 +439,173 @@ class PlantaEngine {
 
     return PlantaDocument(schemaVersion: 1, blocks: blocks);
   }
+
+  /// Gera sugestoes opcionais de `Ancora` em extremidades, cabeceiras e trechos medios das gondolas,
+  /// descartando candidatos a menos de [minDistanceMeters] (`2,5 m`) de qualquer `Ancora` ativa.
+  static List<AnchorSuggestion> suggestAnchors(
+    PlantaDocument document, {
+    double minDistanceMeters = 2.5,
+  }) {
+    final List<MetricRect> boundaries = [
+      for (final block in document.blocks)
+        if (block is WalkableBoundaryBlock) footprintOf(block),
+    ];
+    if (boundaries.isEmpty) return const [];
+
+    final List<MetricRect> obstacles = [
+      for (final block in document.blocks)
+        if (block is GondolaRunBlock || block is FixtureBlock)
+          footprintOf(block),
+    ];
+    final List<MetricPoint> occupiedPoints = [
+      for (final block in document.blocks)
+        if (block is AnchorBlock && block.ativa) MetricPoint(block.x, block.y),
+    ];
+
+    final List<AnchorSuggestion> suggestions = [];
+    int seq = 1;
+
+    void tryAddCandidate({
+      required String gondolaId,
+      required double rawX,
+      required double rawY,
+      required int rotation,
+      required AnchorSuggestionReason reason,
+    }) {
+      final MetricPoint candidate = snapPoint(MetricPoint(rawX, rawY));
+      final bool insideWalkable = boundaries.any(
+        (wb) => wb.containsPoint(candidate, epsilon: -0.20),
+      );
+      if (!insideWalkable) return;
+
+      final bool hitsObstacle = obstacles.any(
+        (obs) => obs.containsPoint(candidate, epsilon: 0.1),
+      );
+      if (hitsObstacle) return;
+
+      for (final existing in occupiedPoints) {
+        if (candidate.distanceTo(existing) < minDistanceMeters - 1e-6) {
+          return;
+        }
+      }
+
+      occupiedPoints.add(candidate);
+      suggestions.add(
+        AnchorSuggestion(
+          id: 'sug-$seq',
+          x: candidate.x,
+          y: candidate.y,
+          rotation: rotation,
+          reason: reason,
+          gondolaId: gondolaId,
+        ),
+      );
+      seq++;
+    }
+
+    for (final block in document.blocks) {
+      if (block is! GondolaRunBlock) continue;
+      final MetricRect rect = footprintOf(block);
+      final int rot = normalizeOrthogonalAngle(block.rotation);
+      final bool vertical = rot == 90 || rot == 270;
+      _suggestAnchorsForGondola(
+        gondolaId: block.id,
+        rect: rect,
+        vertical: vertical,
+        tryAddCandidate: tryAddCandidate,
+      );
+    }
+
+    return suggestions;
+  }
+
+  static void _suggestAnchorsForGondola({
+    required String gondolaId,
+    required MetricRect rect,
+    required bool vertical,
+    required void Function({
+      required String gondolaId,
+      required double rawX,
+      required double rawY,
+      required int rotation,
+      required AnchorSuggestionReason reason,
+    })
+    tryAddCandidate,
+  }) {
+    MetricPoint mapAxis(double major, double minor) {
+      return vertical ? MetricPoint(minor, major) : MetricPoint(major, minor);
+    }
+
+    final double majorStart = vertical ? rect.top : rect.left;
+    final double majorEnd = vertical ? rect.bottom : rect.right;
+    final double majorLen = vertical ? rect.height : rect.width;
+    final double minorStart = vertical ? rect.left : rect.top;
+    final double minorEnd = vertical ? rect.right : rect.bottom;
+    final double minorMid = (minorStart + minorEnd) / 2;
+
+    final int rotStart = vertical ? 90 : 0;
+    final int rotEnd = vertical ? 270 : 180;
+    final int rotSideA = vertical ? 0 : 90;
+    final int rotSideB = vertical ? 180 : 270;
+
+    final pExtStart = mapAxis(majorStart - 0.5, minorMid);
+    tryAddCandidate(
+      gondolaId: gondolaId,
+      rawX: pExtStart.x,
+      rawY: pExtStart.y,
+      rotation: rotStart,
+      reason: AnchorSuggestionReason.extremidade,
+    );
+    final pExtEnd = mapAxis(majorEnd + 0.5, minorMid);
+    tryAddCandidate(
+      gondolaId: gondolaId,
+      rawX: pExtEnd.x,
+      rawY: pExtEnd.y,
+      rotation: rotEnd,
+      reason: AnchorSuggestionReason.extremidade,
+    );
+
+    if (majorLen >= 2.0) {
+      final pCabA = mapAxis(majorStart + 0.5, minorStart - 0.5);
+      tryAddCandidate(
+        gondolaId: gondolaId,
+        rawX: pCabA.x,
+        rawY: pCabA.y,
+        rotation: rotSideA,
+        reason: AnchorSuggestionReason.cabeceira,
+      );
+      final pCabB = mapAxis(majorEnd - 0.5, minorEnd + 0.5);
+      tryAddCandidate(
+        gondolaId: gondolaId,
+        rawX: pCabB.x,
+        rawY: pCabB.y,
+        rotation: rotSideB,
+        reason: AnchorSuggestionReason.cabeceira,
+      );
+    }
+
+    if (majorLen >= 6.0) {
+      final int spans = (majorLen / 6.0).floor().clamp(1, 10);
+      final double step = majorLen / (spans + 1);
+      for (int i = 1; i <= spans; i++) {
+        final double pos = majorStart + step * i;
+        final pMidA = mapAxis(pos, minorStart - 0.5);
+        tryAddCandidate(
+          gondolaId: gondolaId,
+          rawX: pMidA.x,
+          rawY: pMidA.y,
+          rotation: rotSideA,
+          reason: AnchorSuggestionReason.trechoMedio,
+        );
+        final pMidB = mapAxis(pos, minorEnd + 0.5);
+        tryAddCandidate(
+          gondolaId: gondolaId,
+          rawX: pMidB.x,
+          rawY: pMidB.y,
+          rotation: rotSideB,
+          reason: AnchorSuggestionReason.trechoMedio,
+        );
+      }
+    }
+  }
 }

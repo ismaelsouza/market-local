@@ -106,15 +106,62 @@ CREATE TABLE IF NOT EXISTS posicoes (
   PRIMARY KEY (planta_id, id)
 );
 
-CREATE TABLE IF NOT EXISTS produtos (
+CREATE TABLE IF NOT EXISTS loja_ancora_codigos (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   loja_id UUID NOT NULL REFERENCES lojas(id) ON DELETE CASCADE,
-  codigo_externo TEXT NOT NULL,
+  anchor_block_id TEXT NOT NULL,
+  codigo TEXT NOT NULL,
+  tag_family TEXT NOT NULL CHECK (tag_family IN ('tagStandard41h12', 'tag36h11')),
+  tag_id INTEGER NOT NULL CHECK (tag_id >= 0),
+  ativa BOOLEAN NOT NULL DEFAULT TRUE,
+  desativada_em TIMESTAMPTZ NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (loja_id, codigo),
+  UNIQUE (loja_id, tag_family, tag_id)
+);
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'produtos' AND column_name = 'loja_id'
+  ) AND NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'produtos' AND column_name = 'rede_id'
+  ) THEN
+    DROP TABLE IF EXISTS alocacoes CASCADE;
+    DROP TABLE IF EXISTS produto_eans CASCADE;
+    DROP TABLE IF EXISTS produtos CASCADE;
+  END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS produtos (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  rede_id UUID NOT NULL REFERENCES redes(id) ON DELETE CASCADE,
+  codigo_interno TEXT NOT NULL,
   nome TEXT NOT NULL,
+  marca TEXT NULL,
+  categoria TEXT NULL,
+  sinonimos TEXT[] NOT NULL DEFAULT '{}',
+  foto_storage_key TEXT NULL,
+  miniatura_storage_key TEXT NULL,
+  foto_url TEXT NULL,
+  miniatura_url TEXT NULL,
   disponivel BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (loja_id, codigo_externo)
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (rede_id, codigo_interno)
 );
+
+CREATE TABLE IF NOT EXISTS produto_eans (
+  produto_id UUID NOT NULL REFERENCES produtos(id) ON DELETE CASCADE,
+  rede_id UUID NOT NULL REFERENCES redes(id) ON DELETE CASCADE,
+  ean TEXT NOT NULL,
+  PRIMARY KEY (produto_id, ean)
+);
+
+CREATE INDEX IF NOT EXISTS idx_produto_eans_rede_ean
+  ON produto_eans (rede_id, ean);
 
 CREATE TABLE IF NOT EXISTS alocacoes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

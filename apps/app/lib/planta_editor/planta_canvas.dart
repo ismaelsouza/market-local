@@ -22,7 +22,9 @@ class PlantaCanvas extends StatefulWidget {
     this.isCalibratingRuler = false,
     this.rulerPointA,
     this.rulerPointB,
+    this.anchorSuggestions = const [],
     this.onRulerTap,
+    this.onAcceptSuggestion,
     required this.onSelectBlock,
     this.onMoveBlock,
   });
@@ -39,7 +41,9 @@ class PlantaCanvas extends StatefulWidget {
   final bool isCalibratingRuler;
   final MetricPoint? rulerPointA;
   final MetricPoint? rulerPointB;
+  final List<AnchorSuggestion> anchorSuggestions;
   final ValueChanged<MetricPoint>? onRulerTap;
+  final ValueChanged<AnchorSuggestion>? onAcceptSuggestion;
   final ValueChanged<String?> onSelectBlock;
   final void Function(String blockId, double newX, double newY)? onMoveBlock;
 
@@ -132,6 +136,7 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
                   isCalibratingRuler: widget.isCalibratingRuler,
                   rulerPointA: widget.rulerPointA,
                   rulerPointB: widget.rulerPointB,
+                  anchorSuggestions: widget.anchorSuggestions,
                   pixelsPerMeter: PlantaCanvas.pixelsPerMeter,
                   originOffsetPx: PlantaCanvas.originOffsetPx,
                 ),
@@ -255,6 +260,16 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
     };
   }
 
+  AnchorSuggestion? _hitTestSuggestion(Offset localPosition) {
+    final MetricPoint metric = _toMetricPoint(localPosition);
+    for (final suggestion in widget.anchorSuggestions) {
+      if (MetricPoint(suggestion.x, suggestion.y).distanceTo(metric) <= 0.6) {
+        return suggestion;
+      }
+    }
+    return null;
+  }
+
   void _handleTap(Offset localPosition) {
     if (widget.isCalibratingRuler) {
       final px = MetricPoint(
@@ -266,6 +281,17 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
     }
 
     final hit = _hitTestBlock(localPosition);
+    if (hit is! SectionBlock && hit is! WalkableBoundaryBlock && hit != null) {
+      widget.onSelectBlock(hit.id);
+      return;
+    }
+
+    final suggestion = _hitTestSuggestion(localPosition);
+    if (suggestion != null) {
+      widget.onAcceptSuggestion?.call(suggestion);
+      return;
+    }
+
     widget.onSelectBlock(hit?.id);
   }
 
@@ -346,6 +372,7 @@ class PlantaCanvasPainter extends CustomPainter {
     required this.isCalibratingRuler,
     required this.rulerPointA,
     required this.rulerPointB,
+    required this.anchorSuggestions,
     required this.pixelsPerMeter,
     required this.originOffsetPx,
   });
@@ -362,6 +389,7 @@ class PlantaCanvasPainter extends CustomPainter {
   final bool isCalibratingRuler;
   final MetricPoint? rulerPointA;
   final MetricPoint? rulerPointB;
+  final List<AnchorSuggestion> anchorSuggestions;
   final double pixelsPerMeter;
   final double originOffsetPx;
 
@@ -516,6 +544,10 @@ class PlantaCanvasPainter extends CustomPainter {
                     ? WayfinderTokens.signalVolt
                     : WayfinderTokens.transitCobalt),
       );
+    }
+
+    for (final suggestion in anchorSuggestions) {
+      _drawAnchorSuggestion(canvas, _toCanvas(suggestion.x, suggestion.y));
     }
 
     for (final block in document.blocks.whereType<AnchorBlock>()) {
@@ -728,6 +760,35 @@ class PlantaCanvasPainter extends CustomPainter {
     }
   }
 
+  void _drawAnchorSuggestion(Canvas canvas, Offset center) {
+    canvas.drawCircle(
+      center,
+      8,
+      Paint()..color = WayfinderTokens.suggestionIndigo.withValues(alpha: 0.14),
+    );
+    final Paint strokePaint = Paint()
+      ..color = WayfinderTokens.suggestionIndigo
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    const double twoPi = 6.283185307179586;
+    const int segments = 8;
+    const double sweep = twoPi / (segments * 2);
+    final Rect arcRect = Rect.fromCircle(center: center, radius: 8);
+    for (int i = 0; i < segments; i++) {
+      canvas.drawArc(arcRect, i * sweep * 2, sweep, false, strokePaint);
+    }
+    canvas.drawLine(
+      center + const Offset(-3.5, 0),
+      center + const Offset(3.5, 0),
+      strokePaint,
+    );
+    canvas.drawLine(
+      center + const Offset(0, -3.5),
+      center + const Offset(0, 3.5),
+      strokePaint,
+    );
+  }
+
   void _drawLabel(
     Canvas canvas,
     String text,
@@ -758,6 +819,7 @@ class PlantaCanvasPainter extends CustomPainter {
         oldDelegate.selectedBlockId != selectedBlockId ||
         oldDelegate.isCalibratingRuler != isCalibratingRuler ||
         oldDelegate.rulerPointA != rulerPointA ||
-        oldDelegate.rulerPointB != rulerPointB;
+        oldDelegate.rulerPointB != rulerPointB ||
+        oldDelegate.anchorSuggestions != anchorSuggestions;
   }
 }

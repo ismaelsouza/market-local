@@ -196,6 +196,51 @@ enum FixtureKind {
   }
 }
 
+enum AnchorFamily {
+  tagStandard41h12('tagStandard41h12'),
+  tag36h11('tag36h11');
+
+  const AnchorFamily(this.wireName);
+
+  final String wireName;
+
+  static AnchorFamily fromWire(String raw) {
+    return AnchorFamily.values.firstWhere(
+      (f) => f.wireName == raw,
+      orElse: () =>
+          throw ArgumentError.value(raw, 'familia', 'AnchorFamily invalida'),
+    );
+  }
+}
+
+enum AnchorSuggestionReason {
+  extremidade('extremidade'),
+  cabeceira('cabeceira'),
+  trechoMedio('trecho_medio');
+
+  const AnchorSuggestionReason(this.wireName);
+
+  final String wireName;
+}
+
+class AnchorSuggestion {
+  const AnchorSuggestion({
+    required this.id,
+    required this.x,
+    required this.y,
+    required this.rotation,
+    required this.reason,
+    required this.gondolaId,
+  });
+
+  final String id;
+  final double x;
+  final double y;
+  final int rotation;
+  final AnchorSuggestionReason reason;
+  final String gondolaId;
+}
+
 sealed class PlantaBlock {
   const PlantaBlock({required this.id});
 
@@ -258,6 +303,16 @@ sealed class PlantaBlock {
           corHex: json['cor_hex'] as String?,
         );
       case 'anchor':
+        final double tamanhoCm =
+            (json['tamanho_cm'] as num?)?.toDouble() ?? 14.0;
+        if (tamanhoCm < 12.0 || tamanhoCm > 15.0) {
+          throw ArgumentError.value(
+            tamanhoCm,
+            'tamanho_cm',
+            'Tamanho fisico da Ancora deve estar entre 12 e 15 cm',
+          );
+        }
+        final rawFamilia = json['familia'] as String?;
         return AnchorBlock(
           id: json['id'] as String,
           codigo: json['codigo'] as String,
@@ -265,6 +320,11 @@ sealed class PlantaBlock {
           y: (json['y'] as num).toDouble(),
           rotation: (json['rotation'] as num?)?.toInt() ?? 0,
           ativa: (json['ativa'] as bool?) ?? true,
+          tamanhoCm: tamanhoCm,
+          familia: rawFamilia == null
+              ? AnchorFamily.tagStandard41h12
+              : AnchorFamily.fromWire(rawFamilia),
+          tagId: (json['tag_id'] as num?)?.toInt(),
           label: json['label'] as String?,
         );
       default:
@@ -675,6 +735,9 @@ class AnchorBlock extends PlantaBlock {
     required this.y,
     required this.rotation,
     required this.ativa,
+    this.tamanhoCm = 14.0,
+    this.familia = AnchorFamily.tagStandard41h12,
+    this.tagId,
     this.label,
   });
 
@@ -683,6 +746,9 @@ class AnchorBlock extends PlantaBlock {
   final double y;
   final int rotation;
   final bool ativa;
+  final double tamanhoCm;
+  final AnchorFamily familia;
+  final int? tagId;
   final String? label;
 
   @override
@@ -694,6 +760,10 @@ class AnchorBlock extends PlantaBlock {
     double? y,
     int? rotation,
     bool? ativa,
+    double? tamanhoCm,
+    AnchorFamily? familia,
+    int? tagId,
+    bool clearTagId = false,
     String? label,
     bool clearLabel = false,
   }) {
@@ -704,6 +774,9 @@ class AnchorBlock extends PlantaBlock {
       y: y ?? this.y,
       rotation: rotation ?? this.rotation,
       ativa: ativa ?? this.ativa,
+      tamanhoCm: tamanhoCm ?? this.tamanhoCm,
+      familia: familia ?? this.familia,
+      tagId: clearTagId ? null : (tagId ?? this.tagId),
       label: clearLabel ? null : (label ?? this.label),
     );
   }
@@ -717,6 +790,9 @@ class AnchorBlock extends PlantaBlock {
         'y': y,
         'rotation': rotation,
         'ativa': ativa,
+        'tamanho_cm': tamanhoCm,
+        'familia': familia.wireName,
+        if (tagId != null) 'tag_id': tagId,
         if (label != null) 'label': label,
       };
 
@@ -730,11 +806,25 @@ class AnchorBlock extends PlantaBlock {
             other.y == y &&
             other.rotation == rotation &&
             other.ativa == ativa &&
+            other.tamanhoCm == tamanhoCm &&
+            other.familia == familia &&
+            other.tagId == tagId &&
             other.label == label;
   }
 
   @override
-  int get hashCode => Object.hash(id, codigo, x, y, rotation, ativa, label);
+  int get hashCode => Object.hash(
+        id,
+        codigo,
+        x,
+        y,
+        rotation,
+        ativa,
+        tamanhoCm,
+        familia,
+        tagId,
+        label,
+      );
 }
 
 /// Posicao comercial gerada automaticamente por um `gondola_run`.

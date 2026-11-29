@@ -103,6 +103,15 @@ const AnchorBlockSchema = v.object({
   y: v.number(),
   rotation: OrthogonalAngleSchema,
   ativa: v.boolean(),
+  tamanho_cm: v.optional(
+    v.pipe(v.number(), v.minValue(12), v.maxValue(15)),
+    14,
+  ),
+  familia: v.optional(
+    v.picklist(["tagStandard41h12", "tag36h11"]),
+    "tagStandard41h12",
+  ),
+  tag_id: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(63))),
   label: v.optional(v.string()),
 });
 
@@ -290,6 +299,8 @@ export function snapBlock(block: PlantaBlock): PlantaBlock {
         x: snapScalar(block.x),
         y: snapScalar(block.y),
         rotation: normalizeOrthogonalAngle(block.rotation),
+        tamanho_cm: block.tamanho_cm ?? 14,
+        familia: block.familia ?? "tagStandard41h12",
       };
   }
 }

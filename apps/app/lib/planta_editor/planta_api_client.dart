@@ -98,21 +98,64 @@ class PlantaWorkspace {
   const PlantaWorkspace({
     required this.planta,
     required this.versoes,
+    this.retiredAnchorCodes = const [],
   });
 
   factory PlantaWorkspace.fromJson(Map<String, dynamic> json) {
     final rawPlanta = json['planta'] as Map<String, dynamic>?;
     final rawVersoes = json['versoes'] as List<dynamic>? ?? const [];
+    final rawRetired =
+        json['retired_anchor_codes'] as List<dynamic>? ?? const [];
     return PlantaWorkspace(
       planta: rawPlanta == null ? null : PlantaRecord.fromJson(rawPlanta),
       versoes: rawVersoes
           .map((e) => PlantaVersaoSummary.fromJson(e as Map<String, dynamic>))
           .toList(),
+      retiredAnchorCodes: rawRetired.map((e) => e as String).toList(),
     );
   }
 
   final PlantaRecord? planta;
   final List<PlantaVersaoSummary> versoes;
+  final List<String> retiredAnchorCodes;
+}
+
+class AnchorDeactivateResult {
+  const AnchorDeactivateResult({
+    required this.planta,
+    required this.retiredAnchorCodes,
+  });
+
+  factory AnchorDeactivateResult.fromJson(Map<String, dynamic> json) {
+    final rawRetired =
+        json['retired_anchor_codes'] as List<dynamic>? ?? const [];
+    return AnchorDeactivateResult(
+      planta: PlantaRecord.fromJson(json['planta'] as Map<String, dynamic>),
+      retiredAnchorCodes: rawRetired.map((e) => e as String).toList(),
+    );
+  }
+
+  final PlantaRecord planta;
+  final List<String> retiredAnchorCodes;
+}
+
+class PlantaDraftSaveResult {
+  const PlantaDraftSaveResult({
+    required this.planta,
+    this.retiredAnchorCodes = const [],
+  });
+
+  factory PlantaDraftSaveResult.fromJson(Map<String, dynamic> json) {
+    final rawRetired =
+        json['retired_anchor_codes'] as List<dynamic>? ?? const [];
+    return PlantaDraftSaveResult(
+      planta: PlantaRecord.fromJson(json['planta'] as Map<String, dynamic>),
+      retiredAnchorCodes: rawRetired.map((e) => e as String).toList(),
+    );
+  }
+
+  final PlantaRecord planta;
+  final List<String> retiredAnchorCodes;
 }
 
 class PosicaoRemovalImpact {
@@ -173,7 +216,7 @@ abstract interface class PlantaApiClient {
     required String lojaId,
   });
 
-  Future<PlantaRecord> saveDraft({
+  Future<PlantaDraftSaveResult> saveDraft({
     required String accessToken,
     required String lojaId,
     required PlantaDocument rascunho,
@@ -209,6 +252,23 @@ abstract interface class PlantaApiClient {
     required String accessToken,
     required String lojaId,
     required int versao,
+  });
+
+  Future<AnchorDeactivateResult> deactivateAnchor({
+    required String accessToken,
+    required String lojaId,
+    required String anchorId,
+  });
+
+  Future<DownloadedReferenceFile> downloadAnchorsPdf({
+    required String accessToken,
+    required String lojaId,
+    List<String>? anchorIds,
+  });
+
+  Future<DownloadedReferenceFile> downloadEntryPosterPdf({
+    required String accessToken,
+    required String lojaId,
   });
 }
 
@@ -282,7 +342,7 @@ class HttpPlantaApiClient implements PlantaApiClient {
   }
 
   @override
-  Future<PlantaRecord> saveDraft({
+  Future<PlantaDraftSaveResult> saveDraft({
     required String accessToken,
     required String lojaId,
     required PlantaDocument rascunho,
@@ -300,7 +360,7 @@ class HttpPlantaApiClient implements PlantaApiClient {
         if (confirmarRemocaoPosicoes) 'confirmar_remocao_posicoes': true,
       },
     );
-    return PlantaRecord.fromJson(data['planta'] as Map<String, dynamic>);
+    return PlantaDraftSaveResult.fromJson(data);
   }
 
   @override
@@ -339,17 +399,17 @@ class HttpPlantaApiClient implements PlantaApiClient {
     return ReferenceUploadResult.fromJson(data);
   }
 
-  @override
-  Future<DownloadedReferenceFile?> downloadReferenceBackground({
+  Future<DownloadedReferenceFile?> _downloadBytes({
+    required String path,
     required String accessToken,
-    required String lojaId,
+    bool returnNullOn404 = false,
   }) async {
-    final uri = Uri.parse('$_baseUrl/lojas/$lojaId/planta/referencia-fundo');
+    final uri = Uri.parse('$_baseUrl$path');
     final response = await _client.get(
       uri,
       headers: {'Authorization': 'Bearer $accessToken'},
     );
-    if (response.statusCode == 404) {
+    if (returnNullOn404 && response.statusCode == 404) {
       return null;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -373,6 +433,17 @@ class HttpPlantaApiClient implements PlantaApiClient {
       contentType: contentType,
     );
   }
+
+  @override
+  Future<DownloadedReferenceFile?> downloadReferenceBackground({
+    required String accessToken,
+    required String lojaId,
+  }) =>
+      _downloadBytes(
+        path: '/lojas/$lojaId/planta/referencia-fundo',
+        accessToken: accessToken,
+        returnNullOn404: true,
+      );
 
   @override
   Future<PlantaWorkspace> publishPlanta({
@@ -399,5 +470,47 @@ class HttpPlantaApiClient implements PlantaApiClient {
       accessToken: accessToken,
     );
     return PlantaWorkspace.fromJson(data);
+  }
+
+  @override
+  Future<AnchorDeactivateResult> deactivateAnchor({
+    required String accessToken,
+    required String lojaId,
+    required String anchorId,
+  }) async {
+    final data = await _sendJson(
+      'POST',
+      '/lojas/$lojaId/planta/ancoras/$anchorId/desativar',
+      accessToken: accessToken,
+    );
+    return AnchorDeactivateResult.fromJson(data);
+  }
+
+  @override
+  Future<DownloadedReferenceFile> downloadAnchorsPdf({
+    required String accessToken,
+    required String lojaId,
+    List<String>? anchorIds,
+  }) async {
+    final query = (anchorIds != null && anchorIds.isNotEmpty)
+        ? '?anchor_ids=${anchorIds.map(Uri.encodeQueryComponent).join(',')}'
+        : '';
+    final file = await _downloadBytes(
+      path: '/lojas/$lojaId/planta/ancoras/pdf$query',
+      accessToken: accessToken,
+    );
+    return file!;
+  }
+
+  @override
+  Future<DownloadedReferenceFile> downloadEntryPosterPdf({
+    required String accessToken,
+    required String lojaId,
+  }) async {
+    final file = await _downloadBytes(
+      path: '/lojas/$lojaId/cartaz-entrada/pdf',
+      accessToken: accessToken,
+    );
+    return file!;
   }
 }

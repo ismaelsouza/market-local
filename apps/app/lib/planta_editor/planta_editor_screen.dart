@@ -8,6 +8,7 @@ import '../admin/admin_models.dart';
 import '../admin/admin_session_controller.dart';
 import '../design_system/wayfinder_theme.dart';
 import '../design_system/wayfinder_tokens.dart';
+import 'file_downloader.dart';
 import 'planta_api_client.dart';
 import 'planta_canvas.dart';
 import 'planta_editor_controller.dart';
@@ -20,12 +21,14 @@ class PlantaEditorScreen extends StatefulWidget {
     required this.apiClient,
     required this.sessionController,
     this.referenceFilePicker,
+    this.fileDownloader,
   });
 
   final LojaSummary loja;
   final PlantaApiClient apiClient;
   final AdminSessionController sessionController;
   final ReferenceFilePicker? referenceFilePicker;
+  final FileDownloader? fileDownloader;
 
   @override
   State<PlantaEditorScreen> createState() => _PlantaEditorScreenState();
@@ -197,6 +200,28 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
     super.dispose();
   }
 
+  Future<void> _handleDownloadAnchorsPdf() async {
+    final file = await _controller.fetchAnchorsPdf();
+    if (file == null) return;
+    final downloader = widget.fileDownloader ?? downloadBytesFile;
+    await downloader(
+      fileName: 'ancoras-${widget.loja.codigo}.pdf',
+      contentType: file.contentType,
+      bytes: file.bytes,
+    );
+  }
+
+  Future<void> _handleDownloadEntryPosterPdf() async {
+    final file = await _controller.fetchEntryPosterPdf();
+    if (file == null) return;
+    final downloader = widget.fileDownloader ?? downloadBytesFile;
+    await downloader(
+      fileName: 'cartaz-entrada-${widget.loja.codigo}.pdf',
+      contentType: file.contentType,
+      bytes: file.bytes,
+    );
+  }
+
   Future<void> _openParallelAislesWizard() async {
     final config = await showDialog<
         ({
@@ -364,8 +389,15 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
         final selected = _controller.selectedBlock;
         final posicoes = _controller.posicoes;
 
+        final compactActionStyle = TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          minimumSize: const Size(0, 36),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        );
+
         return Scaffold(
           appBar: AppBar(
+            titleSpacing: 8,
             backgroundColor: WayfinderTokens.ink950,
             foregroundColor: WayfinderTokens.paper0,
             title: Row(
@@ -407,6 +439,7 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
             actions: [
               TextButton(
                 key: const Key('wizard-corredores-btn'),
+                style: compactActionStyle,
                 onPressed: _controller.isBusy ? null : _openParallelAislesWizard,
                 child: Text(
                   'Assistente Corredores',
@@ -417,7 +450,32 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
                 ),
               ),
               TextButton(
+                key: const Key('download-ancoras-pdf-btn'),
+                style: compactActionStyle,
+                onPressed: _controller.isBusy ? null : _handleDownloadAnchorsPdf,
+                child: Text(
+                  'PDF Ancoras A4',
+                  style: WayfinderTypography.body(
+                    color: WayfinderTokens.paper0,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              TextButton(
+                key: const Key('download-cartaz-entrada-btn'),
+                style: compactActionStyle,
+                onPressed: _controller.isBusy ? null : _handleDownloadEntryPosterPdf,
+                child: Text(
+                  'Cartaz Entrada A4',
+                  style: WayfinderTypography.body(
+                    color: WayfinderTokens.paper0,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              TextButton(
                 key: const Key('reference-bg-btn'),
+                style: compactActionStyle,
                 onPressed: _controller.isBusy
                     ? null
                     : _openReferenceCalibrationDialog,
@@ -431,6 +489,7 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
               ),
               TextButton(
                 key: const Key('planta-save-btn'),
+                style: compactActionStyle,
                 onPressed: _controller.isBusy ? null : _handleSaveDraft,
                 child: Text(
                   'Salvar Rascunho',
@@ -460,6 +519,24 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
           body: Column(
             children: [
               _buildValidationBanner(report),
+              if (_controller.suggestions.isNotEmpty)
+                Container(
+                  key: const Key('anchor-suggestions-banner'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  color: WayfinderTokens.suggestionIndigo.withValues(alpha: 0.10),
+                  child: Text(
+                    'Sugestoes opcionais de Ancoras (${_controller.suggestions.length}) para leituras mais precisas (nao bloqueiam publicacao): toque em um circulo roxo tracejado na Planta para posicionar em 1 toque (distancia minima 2,5 m das Ancoras ativas).',
+                    style: WayfinderTypography.body(
+                      fontSize: 12,
+                      color: WayfinderTokens.suggestionIndigo,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               if (_controller.errorMessage != null ||
                   _controller.statusMessage != null)
                 Padding(
@@ -511,7 +588,10 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
                                     _controller.isCalibratingRuler,
                                 rulerPointA: _controller.rulerPointA,
                                 rulerPointB: _controller.rulerPointB,
+                                anchorSuggestions: _controller.suggestions,
                                 onRulerTap: _controller.recordRulerPoint,
+                                onAcceptSuggestion:
+                                    _controller.acceptAnchorSuggestion,
                                 onSelectBlock: _controller.selectBlock,
                                 onMoveBlock: _controller.moveBlock,
                               ),
@@ -788,6 +868,9 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
                 block: selected,
                 onApply: _controller.updateBlock,
                 onDelete: () => _controller.removeBlock(selected.id),
+                onDeactivateAnchor: selected is AnchorBlock
+                    ? _controller.deactivateSelectedAnchor
+                    : null,
               ),
               const Divider(height: 16),
             ],
@@ -946,11 +1029,13 @@ class _BlockInspectorForm extends StatefulWidget {
     required this.block,
     required this.onApply,
     required this.onDelete,
+    this.onDeactivateAnchor,
   });
 
   final PlantaBlock block;
   final ValueChanged<PlantaBlock> onApply;
   final VoidCallback onDelete;
+  final VoidCallback? onDeactivateAnchor;
 
   @override
   State<_BlockInspectorForm> createState() => _BlockInspectorFormState();
@@ -964,10 +1049,12 @@ class _BlockInspectorFormState extends State<_BlockInspectorForm> {
   final _textACtrl = TextEditingController();
   final _textBCtrl = TextEditingController();
   final _modulosCtrl = TextEditingController();
+  final _tamanhoCmCtrl = TextEditingController();
 
   OpeningKind _openingKind = OpeningKind.entradaPrincipal;
   GondolaLados _gondolaLados = GondolaLados.ambos;
   FixtureKind _fixtureKind = FixtureKind.ilha;
+  AnchorFamily _anchorFamilia = AnchorFamily.tagStandard41h12;
   bool _anchorAtiva = true;
   String? _validationError;
 
@@ -1027,6 +1114,8 @@ class _BlockInspectorFormState extends State<_BlockInspectorForm> {
         _xCtrl.text = b.x.toString();
         _yCtrl.text = b.y.toString();
         _textACtrl.text = b.codigo;
+        _tamanhoCmCtrl.text = b.tamanhoCm.toString();
+        _anchorFamilia = b.familia;
         _anchorAtiva = b.ativa;
     }
   }
@@ -1040,6 +1129,7 @@ class _BlockInspectorFormState extends State<_BlockInspectorForm> {
     _textACtrl.dispose();
     _textBCtrl.dispose();
     _modulosCtrl.dispose();
+    _tamanhoCmCtrl.dispose();
     super.dispose();
   }
 
@@ -1177,14 +1267,23 @@ class _BlockInspectorFormState extends State<_BlockInspectorForm> {
 
   AnchorBlock? _buildAnchor(AnchorBlock b, double x, double y) {
     final codigo = _textACtrl.text.trim();
+    final tamanhoCm = double.tryParse(_tamanhoCmCtrl.text.trim());
     if (codigo.isEmpty) {
       setState(() => _validationError = 'Codigo da Ancora e obrigatorio.');
+      return null;
+    }
+    if (tamanhoCm == null || tamanhoCm < 12 || tamanhoCm > 15) {
+      setState(() {
+        _validationError = 'Tamanho da Ancora deve ficar entre 12 e 15 cm.';
+      });
       return null;
     }
     return b.copyWith(
       x: x,
       y: y,
       codigo: codigo,
+      tamanhoCm: tamanhoCm,
+      familia: _anchorFamilia,
       ativa: _anchorAtiva,
     );
   }
@@ -1476,6 +1575,31 @@ class _BlockInspectorFormState extends State<_BlockInspectorForm> {
               isDense: true,
             ),
           ),
+          const SizedBox(height: 6),
+          TextField(
+            key: const Key('inspector-tamanho-cm-field'),
+            controller: _tamanhoCmCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Tamanho (12-15 cm)',
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 6),
+          DropdownButtonFormField<AnchorFamily>(
+            key: const Key('inspector-familia-dropdown'),
+            initialValue: _anchorFamilia,
+            items: [
+              for (final family in AnchorFamily.values)
+                DropdownMenuItem(value: family, child: Text(family.wireName)),
+            ],
+            onChanged: (v) {
+              if (v != null) setState(() => _anchorFamilia = v);
+            },
+            decoration: const InputDecoration(
+              labelText: 'Familia AprilTag 3',
+              isDense: true,
+            ),
+          ),
           SwitchListTile(
             key: const Key('inspector-anchor-ativa'),
             contentPadding: EdgeInsets.zero,
@@ -1483,6 +1607,12 @@ class _BlockInspectorFormState extends State<_BlockInspectorForm> {
             value: _anchorAtiva,
             onChanged: (v) => setState(() => _anchorAtiva = v),
           ),
+          if (b.ativa && widget.onDeactivateAnchor != null)
+            OutlinedButton(
+              key: const Key('deactivate-anchor-btn'),
+              onPressed: widget.onDeactivateAnchor,
+              child: const Text('Desativar Ancora'),
+            ),
         ],
         if (_validationError != null) ...[
           const SizedBox(height: 4),

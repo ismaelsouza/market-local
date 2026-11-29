@@ -9,6 +9,7 @@ import 'package:wayfinder_app/admin/admin_models.dart';
 import 'package:wayfinder_app/admin/admin_panel_screen.dart';
 import 'package:wayfinder_app/admin/admin_session_controller.dart';
 import 'package:wayfinder_app/design_system/wayfinder_theme.dart';
+import 'package:wayfinder_app/planta_editor/file_downloader.dart';
 import 'package:wayfinder_app/planta_editor/planta_api_client.dart';
 import 'package:wayfinder_app/planta_editor/reference_file_picker.dart';
 
@@ -115,17 +116,25 @@ class _BoundaryPlantaStub implements PlantaApiClient {
   Uint8List? uploadedBytes;
   String? uploadedContentType;
   Completer<void>? saveGate;
+  List<String> retiredAnchorCodes = [];
+  String? lastDeactivatedAnchorId;
+  int anchorsPdfCalls = 0;
+  int entryPosterPdfCalls = 0;
 
   @override
   Future<PlantaWorkspace> getActivePlanta({
     required String accessToken,
     required String lojaId,
   }) async {
-    return PlantaWorkspace(planta: initialPlanta, versoes: List.of(versoes));
+    return PlantaWorkspace(
+      planta: initialPlanta,
+      versoes: List.of(versoes),
+      retiredAnchorCodes: List.of(retiredAnchorCodes),
+    );
   }
 
   @override
-  Future<PlantaRecord> saveDraft({
+  Future<PlantaDraftSaveResult> saveDraft({
     required String accessToken,
     required String lojaId,
     required PlantaDocument rascunho,
@@ -163,6 +172,12 @@ class _BoundaryPlantaStub implements PlantaApiClient {
       lastSavedReference = referenciaFundo;
     }
 
+    for (final anchor in rascunho.blocks.whereType<AnchorBlock>()) {
+      if (!anchor.ativa && !retiredAnchorCodes.contains(anchor.codigo)) {
+        retiredAnchorCodes = [...retiredAnchorCodes, anchor.codigo];
+      }
+    }
+
     final currentVersao = initialPlanta?.versaoPlanta ?? 0;
     final saved = PlantaRecord(
       id: initialPlanta?.id ?? 'planta-1',
@@ -177,7 +192,10 @@ class _BoundaryPlantaStub implements PlantaApiClient {
       referenciaFundo: referenciaFundo ?? initialPlanta?.referenciaFundo,
     );
     initialPlanta = saved;
-    return saved;
+    return PlantaDraftSaveResult(
+      planta: saved,
+      retiredAnchorCodes: List.of(retiredAnchorCodes),
+    );
   }
 
   @override
@@ -294,7 +312,74 @@ class _BoundaryPlantaStub implements PlantaApiClient {
       ),
       ...versoes,
     ].take(5).toList();
-    return PlantaWorkspace(planta: restored, versoes: versoes);
+    return PlantaWorkspace(
+      planta: restored,
+      versoes: versoes,
+      retiredAnchorCodes: List.of(retiredAnchorCodes),
+    );
+  }
+
+  @override
+  Future<AnchorDeactivateResult> deactivateAnchor({
+    required String accessToken,
+    required String lojaId,
+    required String anchorId,
+  }) async {
+    lastDeactivatedAnchorId = anchorId;
+    final current = initialPlanta!;
+    String? deactivatedCode;
+    final updatedBlocks = current.rascunho.blocks.map((block) {
+      if (block is AnchorBlock && block.id == anchorId) {
+        deactivatedCode = block.codigo;
+        return block.copyWith(ativa: false);
+      }
+      return block;
+    }).toList();
+    if (deactivatedCode != null && !retiredAnchorCodes.contains(deactivatedCode)) {
+      retiredAnchorCodes = [...retiredAnchorCodes, deactivatedCode!];
+    }
+    final updated = PlantaRecord(
+      id: current.id,
+      lojaId: lojaId,
+      nome: current.nome,
+      andar: current.andar,
+      ordem: current.ordem,
+      ativa: true,
+      versaoPlanta: current.versaoPlanta,
+      rascunho: current.rascunho.copyWith(blocks: updatedBlocks),
+      georreferenciamento: current.georreferenciamento,
+      referenciaFundo: current.referenciaFundo,
+    );
+    initialPlanta = updated;
+    return AnchorDeactivateResult(
+      planta: updated,
+      retiredAnchorCodes: List.of(retiredAnchorCodes),
+    );
+  }
+
+  @override
+  Future<DownloadedReferenceFile> downloadAnchorsPdf({
+    required String accessToken,
+    required String lojaId,
+    List<String>? anchorIds,
+  }) async {
+    anchorsPdfCalls++;
+    return DownloadedReferenceFile(
+      bytes: Uint8List.fromList('%PDF-1.3\nancoras'.codeUnits),
+      contentType: 'application/pdf',
+    );
+  }
+
+  @override
+  Future<DownloadedReferenceFile> downloadEntryPosterPdf({
+    required String accessToken,
+    required String lojaId,
+  }) async {
+    entryPosterPdfCalls++;
+    return DownloadedReferenceFile(
+      bytes: Uint8List.fromList('%PDF-1.3\ncartaz'.codeUnits),
+      contentType: 'application/pdf',
+    );
   }
 }
 
@@ -325,6 +410,7 @@ void main() {
     WidgetTester tester,
     _BoundaryPlantaStub plantaStub, {
     ReferenceFilePicker? filePicker,
+    FileDownloader? fileDownloader,
   }) async {
     configureTabletViewport(tester);
     final controller = AdminSessionController(
@@ -337,6 +423,7 @@ void main() {
           controller: controller,
           plantaApiClient: plantaStub,
           referenceFilePicker: filePicker,
+          fileDownloader: fileDownloader,
         ),
       ),
     );
@@ -706,5 +793,127 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     saveGate.complete();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('aceita sugestao de Ancora em 1 toque, edita tamanho_cm/familia, desativa sem reutilizar codigo e baixa PDFs A4', (tester) async {
+    final downloads = <({String fileName, String contentType, Uint8List bytes})>[];
+    final initialDoc = const PlantaDocument(
+      schemaVersion: 1,
+      blocks: [
+        WalkableBoundaryBlock(
+          id: 'wb-1',
+          x: 0,
+          y: 0,
+          width: 16,
+          height: 12,
+          label: 'Salao',
+        ),
+        OpeningBlock(
+          id: 'open-main',
+          x: 6,
+          y: 0,
+          width: 3,
+          rotation: 0,
+          kind: OpeningKind.entradaPrincipal,
+        ),
+        GondolaRunBlock(
+          id: 'gond-1',
+          x: 4,
+          y: 3,
+          length: 6,
+          depth: 1,
+          rotation: 0,
+          corredor: 'C01',
+          modulos: 4,
+          lados: GondolaLados.ambos,
+        ),
+        AnchorBlock(
+          id: 'anc-1',
+          codigo: 'ANC-01',
+          x: 7,
+          y: 1.5,
+          rotation: 0,
+          ativa: true,
+        ),
+      ],
+    );
+    final plantaStub = _BoundaryPlantaStub(
+      initialPlanta: PlantaRecord(
+        id: 'p1',
+        lojaId: 'loja-1',
+        nome: 'Terreo',
+        andar: 0,
+        ordem: 0,
+        ativa: true,
+        versaoPlanta: 1,
+        rascunho: initialDoc,
+      ),
+    );
+
+    await openEditorFromPanel(
+      tester,
+      plantaStub,
+      fileDownloader: ({
+        required String fileName,
+        required String contentType,
+        required Uint8List bytes,
+      }) async {
+        downloads.add((
+          fileName: fileName,
+          contentType: contentType,
+          bytes: bytes,
+        ));
+      },
+    );
+
+    // Banner educativo de sugestoes aparece e explica que sao opcionais e nao bloqueiam publicacao.
+    expect(find.byKey(const Key('anchor-suggestions-banner')), findsOneWidget);
+    expect(find.textContaining('opcionais'), findsOneWidget);
+    expect(find.textContaining('nao bloqueiam publicacao'), findsOneWidget);
+    final expectedSuggestions = PlantaEngine.suggestAnchors(initialDoc);
+    expect(expectedSuggestions, isNotEmpty);
+
+    // 1 toque na primeira sugestao no canvas cria Ancora no ponto sugerido.
+    final firstSuggestion = expectedSuggestions.first;
+    final canvasTopLeft = tester.getTopLeft(
+      find.byKey(const Key('planta-custom-paint')),
+    );
+    final suggestionOffset = Offset(
+      40.0 + firstSuggestion.x * 36.0,
+      40.0 + firstSuggestion.y * 36.0,
+    );
+    await tester.tapAt(canvasTopLeft + suggestionOffset);
+    await tester.pumpAndSettle();
+
+    // Inspetor abre a nova Ancora criada (ex.: ANC-02) com tamanho_cm e familia editaveis.
+    expect(find.byKey(const Key('inspector-tamanho-cm-field')), findsOneWidget);
+    expect(find.byKey(const Key('inspector-familia-dropdown')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('inspector-tamanho-cm-field')),
+      '15',
+    );
+    await tester.tap(find.byKey(const Key('inspector-apply-block-btn')));
+    await tester.pumpAndSettle();
+
+    // Desativar Ancora selecionada via botao proprio sem reutilizar codigo.
+    await tester.tap(find.byKey(const Key('deactivate-anchor-btn')));
+    await tester.pumpAndSettle();
+    expect(plantaStub.lastDeactivatedAnchorId, isNotNull);
+    expect(plantaStub.retiredAnchorCodes, contains('ANC-02'));
+
+    // Download de PDF das Ancoras e do Cartaz de Entrada.
+    await tester.tap(find.byKey(const Key('download-ancoras-pdf-btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('download-cartaz-entrada-btn')));
+    await tester.pumpAndSettle();
+
+    expect(plantaStub.anchorsPdfCalls, 1);
+    expect(plantaStub.entryPosterPdfCalls, 1);
+    expect(downloads.length, 2);
+    expect(downloads[0].contentType, 'application/pdf');
+    expect(downloads[0].fileName, endsWith('.pdf'));
+    expect(downloads[1].contentType, 'application/pdf');
+    expect(downloads[1].fileName, endsWith('.pdf'));
   });
 }

@@ -6,10 +6,15 @@ import 'package:web/web.dart' as web;
 
 import 'reference_file_picker.dart';
 
-Future<PickedReferenceFile?> pickReferenceFileImpl() async {
+Future<PickedReferenceFile?> pickReferenceFileImpl() =>
+    pickFileWithAcceptImpl(accept: 'image/png,image/jpeg,application/pdf');
+
+Future<PickedReferenceFile?> pickFileWithAcceptImpl({
+  required String accept,
+}) async {
   final input = web.HTMLInputElement()
     ..type = 'file'
-    ..accept = 'image/png,image/jpeg,application/pdf';
+    ..accept = accept;
 
   final completer = Completer<PickedReferenceFile?>();
 
@@ -56,11 +61,14 @@ Future<PickedReferenceFile?> pickReferenceFileImpl() async {
 
 String _inferContentType(String fileName, String rawMime) {
   final mime = rawMime.trim().toLowerCase();
-  if (mime == 'image/png' || mime == 'image/jpeg' || mime == 'application/pdf') {
+  if (mime.isNotEmpty) {
     return mime;
   }
   final lower = fileName.toLowerCase();
   if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.csv')) return 'text/csv';
   if (lower.endsWith('.pdf')) return 'application/pdf';
-  return 'image/png';
+  return 'application/octet-stream';
 }

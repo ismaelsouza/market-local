@@ -12,6 +12,7 @@ import type { Result } from "../types/result.js";
 import type { AuthHandler, TraceContextUpdater } from "./auth-routes.js";
 
 const UuidSchema = v.pipe(v.string(), v.uuid());
+const NonEmptyIdSchema = v.pipe(v.string(), v.trim(), v.minLength(1));
 const PositiveIntParamSchema = v.pipe(
   v.string(),
   v.regex(/^[1-9]\d*$/, "versao invalida"),
@@ -36,6 +37,10 @@ const UploadReferenceBodySchema = v.object({
   file_name: v.pipe(v.string(), v.trim(), v.minLength(1)),
   content_type: v.pipe(v.string(), v.trim(), v.minLength(1)),
   content_base64: v.pipe(v.string(), v.minLength(1)),
+});
+
+const AnchorsPdfQuerySchema = v.object({
+  anchor_ids: v.optional(v.string()),
 });
 
 function sendPlantaResult<T>(
@@ -261,6 +266,111 @@ export function registerPlantaRoutes(
           ),
           200,
         );
+      }),
+  );
+
+  app.post<{ Params: { lojaId: string; anchorId: string } }>(
+    "/lojas/:lojaId/planta/ancoras/:anchorId/desativar",
+    (request, reply) =>
+      withAuth(request, reply, async (principal) => {
+        const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
+        if (!lojaIdParsed.success) {
+          return reply.code(400).send({ error: "lojaId invalido" });
+        }
+        const anchorIdParsed = v.safeParse(
+          NonEmptyIdSchema,
+          request.params.anchorId,
+        );
+        if (!anchorIdParsed.success) {
+          return reply.code(400).send({ error: "anchorId invalido" });
+        }
+        setTraceContext(request, principal.rede_id, lojaIdParsed.output);
+
+        return sendPlantaResult(
+          reply,
+          await plantaService.deactivateAnchor(
+            principal,
+            lojaIdParsed.output,
+            anchorIdParsed.output,
+          ),
+          200,
+        );
+      }),
+  );
+
+  app.get<{
+    Params: { lojaId: string };
+    Querystring: { anchor_ids?: string };
+  }>("/lojas/:lojaId/planta/ancoras/pdf", (request, reply) =>
+    withAuth(request, reply, async (principal) => {
+      const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
+      if (!lojaIdParsed.success) {
+        return reply.code(400).send({ error: "lojaId invalido" });
+      }
+      const queryParsed = v.safeParse(AnchorsPdfQuerySchema, request.query);
+      if (!queryParsed.success) {
+        return reply.code(400).send({ error: "Parametro anchor_ids invalido." });
+      }
+      setTraceContext(request, principal.rede_id, lojaIdParsed.output);
+
+      const rawFilter =
+        queryParsed.output.anchor_ids !== undefined
+          ? queryParsed.output.anchor_ids
+              .split(",")
+              .map((s) => s.trim())
+              .filter((s) => s.length > 0)
+          : undefined;
+
+      const result = await plantaService.generateAnchorsPdfForLoja(
+        principal,
+        lojaIdParsed.output,
+        rawFilter,
+      );
+      if (!result.success) {
+        return reply
+          .code(result.error.statusCode)
+          .send({ error: result.error.message });
+      }
+
+      return reply
+        .code(200)
+        .header("content-type", "application/pdf")
+        .header(
+          "content-disposition",
+          `attachment; filename="ancoras-${lojaIdParsed.output}.pdf"`,
+        )
+        .send(Buffer.from(result.data));
+    }),
+  );
+
+  app.get<{ Params: { lojaId: string } }>(
+    "/lojas/:lojaId/cartaz-entrada/pdf",
+    (request, reply) =>
+      withAuth(request, reply, async (principal) => {
+        const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
+        if (!lojaIdParsed.success) {
+          return reply.code(400).send({ error: "lojaId invalido" });
+        }
+        setTraceContext(request, principal.rede_id, lojaIdParsed.output);
+
+        const result = await plantaService.generateEntryPosterPdfForLoja(
+          principal,
+          lojaIdParsed.output,
+        );
+        if (!result.success) {
+          return reply
+            .code(result.error.statusCode)
+            .send({ error: result.error.message });
+        }
+
+        return reply
+          .code(200)
+          .header("content-type", "application/pdf")
+          .header(
+            "content-disposition",
+            `attachment; filename="cartaz-entrada-${lojaIdParsed.output}.pdf"`,
+          )
+          .send(Buffer.from(result.data));
       }),
   );
 }
