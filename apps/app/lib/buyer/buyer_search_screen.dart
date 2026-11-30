@@ -40,6 +40,7 @@ class BuyerSearchScreen extends StatefulWidget {
 class _BuyerSearchScreenState extends State<BuyerSearchScreen> {
   late final BuyerSearchController _controller;
   final _searchCtrl = TextEditingController();
+  CalibrationCarryover? _activeCalibration;
 
   @override
   void initState() {
@@ -68,8 +69,8 @@ class _BuyerSearchScreenState extends State<BuyerSearchScreen> {
   }
 
   Future<void> _openNavigation(BuyerProduto produto) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+    final nextCalibration = await Navigator.of(context).push<CalibrationCarryover?>(
+      MaterialPageRoute<CalibrationCarryover?>(
         builder: (_) => Navigation2dScreen(
           storeData: _controller.store,
           produto: produto,
@@ -77,9 +78,14 @@ class _BuyerSearchScreenState extends State<BuyerSearchScreen> {
           apiClient: widget.apiClient,
           spatialTracker: widget.spatialTracker,
           locationProvider: widget.locationProvider,
+          initialCalibration: _activeCalibration,
         ),
       ),
     );
+    if (!mounted) return;
+    setState(() {
+      _activeCalibration = nextCalibration;
+    });
   }
 
   Future<void> _openProductDetail(BuyerProduto produto) async {

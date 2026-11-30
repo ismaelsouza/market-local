@@ -16,7 +16,8 @@ class NavigationController extends ChangeNotifier {
     required this.apiClient,
     SpatialTracker? spatialTracker,
     this.locationProvider,
-  })  : tracker = spatialTracker ?? SimulatedSpatialTracker(isArSupported: false),
+    this.initialCalibration,
+  })  : tracker = spatialTracker ?? SimulatedSpatialTracker(isArSupported: true),
         _ownsTracker = spatialTracker == null;
 
   final CachedStoreData storeData;
@@ -25,6 +26,7 @@ class NavigationController extends ChangeNotifier {
   final BuyerSyncApiClient apiClient;
   final SpatialTracker tracker;
   final LocationProvider? locationProvider;
+  final CalibrationCarryover? initialCalibration;
   final bool _ownsTracker;
 
   late final WalkableGraph graph;
@@ -34,6 +36,8 @@ class NavigationController extends ChangeNotifier {
 
   BuyerAlocacao? _activeAlocacao;
   bool _manualAlocacaoOverride = false;
+  bool _manual2dMode = false;
+  bool _arrivalConfirmed = false;
   bool _initialized = false;
   bool _disposed = false;
   int _outboxSeq = 0;
@@ -44,6 +48,25 @@ class NavigationController extends ChangeNotifier {
   List<BuyerAlocacao> get navigableAlocacoes => _navigableAlocacoes;
   NavigationSnapshot get snapshot => _engine.snapshot;
   bool get hasGeoref => storeData.planta.georreferenciamento != null;
+  bool get manual2dMode => _manual2dMode;
+  bool get arrivalConfirmed => _arrivalConfirmed;
+
+  bool get isArViewActive =>
+      _initialized &&
+      tracker.isArSupported &&
+      !_manual2dMode &&
+      snapshot.calibrated &&
+      snapshot.confidence != TrackingConfidence.perdida &&
+      snapshot.status != NavigationStatus.navegando2d;
+
+  NearestAnchorInfo? get nearestActiveAnchor {
+    if (!_initialized) return null;
+    final ref = snapshot.matchedPose ?? snapshot.goal;
+    return PlantaEngine.findNearestActiveAnchor(storeData.planta.documento, ref);
+  }
+
+  CalibrationCarryover? get calibrationCarryover =>
+      _initialized ? _engine.snapshot.toCarryover() : null;
 
   Future<void> initialize() async {
     graph = PlantaEngine.buildWalkableGraph(storeData.planta.documento);
@@ -62,13 +85,32 @@ class NavigationController extends ChangeNotifier {
     _activeAlocacao = _defaultAlocacao(_navigableAlocacoes);
 
     final initialGoal = _resolveInitialGoal();
-    _engine.startNavigation(goal: initialGoal);
+    _engine.startNavigation(
+      goal: initialGoal,
+      initialCalibration: initialCalibration,
+    );
+
+    if (initialCalibration != null &&
+        _navigableAlocacoes.length > 1 &&
+        _engine.snapshot.calibrated) {
+      final best = _engine.selectBestTarget<BuyerAlocacao>(
+        _navigableAlocacoes,
+        _goalPointOf,
+        fallbackBeforeCalibration: (list) =>
+            _defaultAlocacao(list) ?? list.first,
+      );
+      if (best.id != _activeAlocacao?.id) {
+        _activeAlocacao = best;
+        _engine.updateGoal(_goalPointOf(best));
+      }
+    }
+
     _sub = tracker.events.listen(_handleEvent);
     await tracker.start();
     _initialized = true;
     _safeNotify();
 
-    if (hasGeoref && locationProvider != null) {
+    if (!_engine.snapshot.calibrated && hasGeoref && locationProvider != null) {
       try {
         final coords = await locationProvider!();
         if (!_disposed && coords != null && !_engine.snapshot.calibrated) {
@@ -96,6 +138,17 @@ class NavigationController extends ChangeNotifier {
     );
   }
 
+  void toggleAr2dMode() {
+    if (!_initialized || _disposed || !tracker.isArSupported) return;
+    if (snapshot.confidence == TrackingConfidence.perdida) {
+      _manual2dMode = true;
+      _safeNotify();
+      return;
+    }
+    _manual2dMode = !_manual2dMode;
+    _safeNotify();
+  }
+
   void switchToAlocacao(BuyerAlocacao alocacao) {
     if (!_initialized || _disposed) return;
     _manualAlocacaoOverride = true;
@@ -106,24 +159,69 @@ class NavigationController extends ChangeNotifier {
 
   void switchToNextAlocacao() {
     if (_navigableAlocacoes.length <= 1 || _activeAlocacao == null) return;
-    final idx = _navigableAlocacoes.indexWhere((a) => a.id == _activeAlocacao!.id);
+    final idx =
+        _navigableAlocacoes.indexWhere((a) => a.id == _activeAlocacao!.id);
     final nextIdx = idx < 0 ? 0 : (idx + 1) % _navigableAlocacoes.length;
     switchToAlocacao(_navigableAlocacoes[nextIdx]);
+  }
+
+  void reportBackgroundGps({
+    required GeoCoordinates coords,
+    required double dtSeconds,
+  }) {
+    final georef = storeData.planta.georreferenciamento;
+    if (!_initialized || _disposed || georef == null) return;
+    final distanceMeters = haversineMeters(
+      coords,
+      GeoCoordinates(latitude: georef.latitude, longitude: georef.longitude),
+    );
+    _engine.processBackgroundGps(
+      distanceFromStoreMeters: distanceMeters,
+      dtSeconds: dtSeconds,
+    );
+    _safeNotify();
+  }
+
+  Future<void> confirmArrivalFound() async {
+    if (_disposed) return;
+    _arrivalConfirmed = true;
+    _safeNotify();
+    final key =
+        'chegada:${storeData.manifest.lojaId}:${produto.id}:${_activeAlocacao?.id ?? 'none'}';
+    await _recordOutbox(
+      OutboxEventType.chegadaConfirmada,
+      explicitKey: key,
+      payload: {
+        if (_activeAlocacao != null) 'alocacao_id': _activeAlocacao!.id,
+      },
+    );
+  }
+
+  Future<CachedMediaPayload?> loadProductPhoto() {
+    final url = produto.fotoUrl ?? produto.miniaturaUrl;
+    if (url == null || url.isEmpty) {
+      return Future<CachedMediaPayload?>.value(null);
+    }
+    return repository.loadMediaOnDemand(
+      lojaId: storeData.manifest.lojaId,
+      produtoId: produto.id,
+      variant: produto.fotoUrl != null ? 'original' : 'miniatura',
+      mediaUrl: url,
+      apiClient: apiClient,
+    );
   }
 
   Future<void> triggerSimulatedAnchorRead() async {
     final t = tracker;
     if (t is! SimulatedSpatialTracker) return;
-    final anchors = storeData.planta.documento.blocks
-        .whereType<AnchorBlock>()
-        .where((a) => a.ativa)
-        .toList();
-    final first = anchors.isNotEmpty ? anchors.first : null;
-    final pose = first != null
-        ? MetricPoint(first.x, first.y)
-        : (graph.nodes.isNotEmpty ? graph.nodes.first.point : const MetricPoint(1, 1));
+    final nearest = nearestActiveAnchor;
+    final fallbackPose =
+        graph.nodes.isNotEmpty ? graph.nodes.first.point : const MetricPoint(1, 1);
+    final pose = nearest != null
+        ? MetricPoint(nearest.anchor.x, nearest.anchor.y)
+        : fallbackPose;
     t.emitAnchorRead(
-      anchorId: first?.id ?? 'sim-anc-1',
+      anchorId: nearest?.anchor.id ?? 'sim-anc-1',
       anchorPose: pose,
       consistentFrames: 3,
     );
@@ -163,6 +261,12 @@ class NavigationController extends ChangeNotifier {
 
     var next = _engine.processEvent(event);
 
+    if (event is SpatialAnchorEvent &&
+        next.calibrated &&
+        next.confidence == TrackingConfidence.alta) {
+      _manual2dMode = false;
+    }
+
     if (!prevCalibrated &&
         next.calibrated &&
         !_manualAlocacaoOverride &&
@@ -194,11 +298,12 @@ class NavigationController extends ChangeNotifier {
 
   Future<void> _recordOutbox(
     OutboxEventType tipo, {
+    String? explicitKey,
     Map<String, dynamic> payload = const {},
   }) async {
     _outboxSeq++;
     final now = DateTime.now().toUtc();
-    final key =
+    final key = explicitKey ??
         '${tipo.wireName}:${storeData.manifest.lojaId}:${produto.id}:${now.microsecondsSinceEpoch}:$_outboxSeq';
     try {
       await repository.enqueueOutboxEvent(

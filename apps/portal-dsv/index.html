@@ -328,7 +328,7 @@
 
     .progress-fill {
       height: 100%;
-      width: 69.2%;
+      width: 76.9%;
       background: linear-gradient(90deg, var(--ink-950) 0%, var(--transit-cobalt) 75%, var(--status-ok) 100%);
       border-radius: 999px;
     }
@@ -752,8 +752,8 @@
         <span class="brand-domain">wayfinder-dsv.homologacao-app.com.br</span>
       </div>
       <div class="env-badges">
-        <span class="pill pill-volt">ENV: DSV</span>
-        <span class="pill pill-dark">branch: develop · #09</span>
+        <span class="pill pill-volt">ENV: DSV · HTTPS</span>
+        <span class="pill pill-dark">branch: develop · #10</span>
         <span id="health-pill" class="pill pill-warn">
           <span class="dot"></span>
           <span id="health-text">Verificando API...</span>
@@ -775,9 +775,9 @@
         <div class="progress-box">
           <div class="progress-header">
             <span>Progresso do MVP (Issues #01 a #13)</span>
-            <span class="mono">9 / 13 concluídas · 69,2%</span>
+            <span class="mono">10 / 13 concluídas · 76,9%</span>
           </div>
-          <div class="progress-track" aria-label="Progresso de 69,2%">
+          <div class="progress-track" aria-label="Progresso de 76,9%">
             <div class="progress-fill"></div>
           </div>
         </div>
@@ -803,7 +803,7 @@
           </div>
           <div class="telemetry-cell">
             <span class="telemetry-label">Última entrega</span>
-            <span class="telemetry-value">30/11/2026 · #09</span>
+            <span class="telemetry-value">30/11/2026 · #10</span>
           </div>
         </div>
       </aside>
@@ -811,14 +811,14 @@
 
     <section class="kpis" aria-label="Indicadores de engenharia">
       <div class="kpi-card">
-        <div class="kpi-num">9 / 13</div>
+        <div class="kpi-num">10 / 13</div>
         <div class="kpi-label">Issues entregues em DSV</div>
-        <div class="kpi-sub">#01 até #09 resolvidas</div>
+        <div class="kpi-sub">#01 até #10 resolvidas</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-num">92</div>
+        <div class="kpi-num">98</div>
         <div class="kpi-label">Testes automatizados passando</div>
-        <div class="kpi-sub">27 API · 37 planta_core · 28 Flutter</div>
+        <div class="kpi-sub">27 API · 42 planta_core · 29 Flutter</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-num">0</div>
@@ -826,9 +826,9 @@
         <div class="kpi-sub">make verify-all verde (WASM OK)</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-num">#10</div>
+        <div class="kpi-num">#11</div>
         <div class="kpi-label">Próxima issue na fila</div>
-        <div class="kpi-sub">Câmera AR simulada + Minimapa</div>
+        <div class="kpi-sub">Núcleo AprilTag C99/C++ + iOS ARKit</div>
       </div>
     </section>
 
@@ -854,6 +854,7 @@
             <span class="tag-chip">Catálogo CSV + S3</span>
             <span class="tag-chip">Demandas sem Localização</span>
             <span class="tag-chip">Navegação 2D + Roteamento A*</span>
+            <span class="tag-chip">Câmera AR HUD + Minimapa</span>
           </div>
           <div class="card-actions" style="margin-top: 18px;">
             <a class="cta-primary" href="./app/">Abrir App Wayfinder &rarr;</a>
@@ -943,7 +944,7 @@
 
     <section class="split-grid">
       <div class="panel">
-        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Concluído neste ambiente (#01 – #09)</h3>
+        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Concluído neste ambiente (#01 – #10)</h3>
         <ul class="issue-list">
           <li class="issue-item">
             <span class="issue-code">#01</span>
@@ -1017,27 +1018,27 @@
             </div>
             <span class="pill pill-ok">Entregue</span>
           </li>
+          <li class="issue-item">
+            <span class="issue-code">#10</span>
+            <div>
+              <div class="issue-title">Câmera AR simulada, minimapa e card de chegada</div>
+              <div class="issue-desc">HUD fosco sem blur, seta <code>--signal-volt</code> suavizada, minimapa recolhível, troca AR&harr;2D, guarda de GPS (&gt;100 m / 30 s) e card de chegada.</div>
+            </div>
+            <span class="pill pill-ok">Entregue</span>
+          </li>
         </ul>
       </div>
 
       <div class="panel">
-        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Próximos passos (#10 – #13)</h3>
+        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Próximos passos (#11 – #13)</h3>
         <ul class="issue-list">
           <li class="issue-item next-up">
-            <span class="issue-code">#10</span>
-            <div>
-              <div class="issue-title">Câmera AR simulada, minimapa e card de chegada</div>
-              <div class="issue-desc">HUD fosco sem blur, seta <code>--signal-volt</code>, minimapa recolhível com Âncoras e chegada &le; 2,0 m.</div>
-            </div>
-            <span class="pill pill-cobalt">Próxima</span>
-          </li>
-          <li class="issue-item">
             <span class="issue-code">#11</span>
             <div>
               <div class="issue-title">Núcleo C99/C++ AprilTag 3 + Adapter AR iOS (ARKit)</div>
               <div class="issue-desc"><code>solvePnP</code> em escala métrica e renderização nativa via ARKit + RealityKit sob o HUD Flutter.</div>
             </div>
-            <span class="pill pill-warn">Na fila</span>
+            <span class="pill pill-cobalt">Próxima</span>
           </li>
           <li class="issue-item">
             <span class="issue-code">#12</span>
@@ -1060,10 +1061,9 @@
     </section>
 
     <section class="dns-box" aria-label="Configuração de DNS e Certificado">
-      <h3 class="display" style="margin: 0 0 6px; font-size: 16px;">Configuração DNS (Registro.br) &amp; Acesso Externo</h3>
+      <h3 class="display" style="margin: 0 0 6px; font-size: 16px;">DNS Propagado &amp; HTTPS Ativo (Let's Encrypt)</h3>
       <p style="margin: 0; font-size: 13px; color: var(--ink-600);">
-        Este VirtualHost Apache2 já responde pelo domínio <code>wayfinder-dsv.homologacao-app.com.br</code> no IP público desta VPS.
-        Basta cadastrar a entrada abaixo na zona DNS de <code>homologacao-app.com.br</code> no Registro.br:
+        Domínio <code>https://wayfinder-dsv.homologacao-app.com.br</code> ativo com certificado SSL Let's Encrypt ECDSA e redirecionamento automático <code>HTTP &rarr; HTTPS (308)</code>.
       </p>
       <table class="dns-table">
         <thead>

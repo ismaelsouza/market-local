@@ -18,6 +18,16 @@ class WalkableNode {
   final MetricPoint point;
 }
 
+class NearestAnchorInfo {
+  const NearestAnchorInfo({
+    required this.anchor,
+    required this.distanceMeters,
+  });
+
+  final AnchorBlock anchor;
+  final double distanceMeters;
+}
+
 class MapMatchResult {
   const MapMatchResult({
     required this.point,
@@ -142,6 +152,33 @@ class NavigationRoute {
       );
     }
     return waypoints.last;
+  }
+
+  /// Gera instrucao curta de trecho para o HUD da camera AR.
+  String shortInstruction(MetricPoint pose) {
+    if (waypoints.isEmpty) return 'Aguardando rota';
+    final proj = project(pose);
+    if (proj.remainingMeters <= 2.0) {
+      return 'Destino proximo (${proj.remainingMeters.toStringAsFixed(1)} m)';
+    }
+    if (waypoints.length < 2) {
+      return 'Siga em frente';
+    }
+    final idx = proj.segmentIndex;
+    final segEnd = waypoints[idx + 1];
+    final segRem = proj.projectedPoint.distanceTo(segEnd);
+    if (idx + 1 < waypoints.length - 1 && segRem <= kDefaultLookAheadMeters) {
+      final a = waypoints[idx];
+      final b = waypoints[idx + 1];
+      final c = waypoints[idx + 2];
+      final cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+      if (cross.abs() > 1e-6) {
+        return cross > 0
+            ? 'Vire a direita em ${segRem.toStringAsFixed(1)} m'
+            : 'Vire a esquerda em ${segRem.toStringAsFixed(1)} m';
+      }
+    }
+    return 'Siga em frente por ${segRem.toStringAsFixed(1)} m';
   }
 
   static MetricPoint _projectOntoSegment(
@@ -534,6 +571,28 @@ class PlantaRouter {
     final localY =
         -(eastMeters * math.sin(theta) + northMeters * math.cos(theta));
     return MetricPoint(localX, localY);
+  }
+
+  /// Retorna a `Ancora` ativa mais proxima de `referencePoint`.
+  static NearestAnchorInfo? findNearestActiveAnchor(
+    PlantaDocument document,
+    MetricPoint referencePoint,
+  ) {
+    AnchorBlock? bestAnchor;
+    double bestDist = double.infinity;
+    for (final anchor in document.blocks.whereType<AnchorBlock>()) {
+      if (!anchor.ativa) continue;
+      final d = referencePoint.distanceTo(MetricPoint(anchor.x, anchor.y));
+      if (d < bestDist - 1e-9 ||
+          ((d - bestDist).abs() <= 1e-9 &&
+              bestAnchor != null &&
+              anchor.codigo.compareTo(bestAnchor.codigo) < 0)) {
+        bestDist = d;
+        bestAnchor = anchor;
+      }
+    }
+    if (bestAnchor == null) return null;
+    return NearestAnchorInfo(anchor: bestAnchor, distanceMeters: bestDist);
   }
 
   static int _cardinalDir(MetricPoint a, MetricPoint b) {

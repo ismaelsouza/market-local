@@ -11,6 +11,7 @@ import '../design_system/widgets/rede_loja_badge.dart';
 import '../offline/buyer_models.dart';
 import '../offline/buyer_sync_api_client.dart';
 import '../offline/store_local_repository.dart';
+import 'ar_camera_widgets.dart';
 import 'navigation_controller.dart';
 
 class Navigation2dScreen extends StatefulWidget {
@@ -22,6 +23,7 @@ class Navigation2dScreen extends StatefulWidget {
     required this.apiClient,
     this.spatialTracker,
     this.locationProvider,
+    this.initialCalibration,
   });
 
   final CachedStoreData storeData;
@@ -30,6 +32,7 @@ class Navigation2dScreen extends StatefulWidget {
   final BuyerSyncApiClient apiClient;
   final SpatialTracker? spatialTracker;
   final LocationProvider? locationProvider;
+  final CalibrationCarryover? initialCalibration;
 
   @override
   State<Navigation2dScreen> createState() => _Navigation2dScreenState();
@@ -48,6 +51,7 @@ class _Navigation2dScreenState extends State<Navigation2dScreen> {
       apiClient: widget.apiClient,
       spatialTracker: widget.spatialTracker,
       locationProvider: widget.locationProvider,
+      initialCalibration: widget.initialCalibration,
     );
     _controller.initialize();
   }
@@ -110,201 +114,296 @@ class _Navigation2dScreenState extends State<Navigation2dScreen> {
             ? _confidenceStyle(snap.confidence)
             : _confidenceStyle(TrackingConfidence.semCalibracao);
 
-        return Scaffold(
-          backgroundColor: WayfinderTokens.paper50,
-          appBar: AppBar(
-            backgroundColor: WayfinderTokens.ink950,
-            foregroundColor: WayfinderTokens.paper0,
-            title: Text(
-              widget.produto.nome,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: WayfinderTypography.display(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: WayfinderTokens.paper0,
+        final arActive = _controller.isArViewActive;
+        final isArrival = snap?.status == NavigationStatus.chegada;
+
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            Navigator.of(context).pop(_controller.calibrationCarryover);
+          },
+          child: Scaffold(
+            backgroundColor: WayfinderTokens.paper50,
+            appBar: AppBar(
+              backgroundColor: WayfinderTokens.ink950,
+              foregroundColor: WayfinderTokens.paper0,
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => Navigator.of(context)
+                    .pop(_controller.calibrationCarryover),
               ),
-            ),
-          ),
-          body: !isReady || snap == null
-              ? const Center(child: CircularProgressIndicator())
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-                      child: RedeLojaBadge(
-                        redeNome: manifest.redeNome,
-                        lojaNome: '${manifest.lojaCodigo} · ${manifest.lojaNome}',
-                        versaoPlanta: manifest.versaoPlanta,
+              title: Text(
+                widget.produto.nome,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: WayfinderTypography.display(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: WayfinderTokens.paper0,
+                ),
+              ),
+              actions: [
+                if (isReady && _controller.tracker.isArSupported)
+                  TextButton.icon(
+                    key: const Key('nav-toggle-mode-btn'),
+                    onPressed: _controller.toggleAr2dMode,
+                    icon: Icon(
+                      arActive ? Icons.map_outlined : Icons.view_in_ar,
+                      color: WayfinderTokens.signalVolt,
+                      size: 18,
+                    ),
+                    label: Text(
+                      arActive ? 'Modo 2D' : 'Camera AR',
+                      style: WayfinderTypography.body(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: WayfinderTokens.signalVolt,
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: WayfinderTokens.paper0,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: WayfinderTokens.paper200),
+                  ),
+              ],
+            ),
+            body: !isReady || snap == null
+                ? const Center(child: CircularProgressIndicator())
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!arActive) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                          child: RedeLojaBadge(
+                            redeNome: manifest.redeNome,
+                            lojaNome: '${manifest.lojaCodigo} · ${manifest.lojaNome}',
+                            versaoPlanta: manifest.versaoPlanta,
+                          ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: WayfinderTokens.paper0,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: WayfinderTokens.paper200),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                if (aloc != null)
-                                  PosicaoSignagePill(
-                                    corredorCode: aloc.corredor,
-                                    detalhe: '${aloc.detalhePlaca} (${aloc.posicaoCodigo})',
-                                    highlightVolt:
-                                        aloc.tipo == AlocacaoTipo.principal,
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    if (aloc != null)
+                                      PosicaoSignagePill(
+                                        corredorCode: aloc.corredor,
+                                        detalhe:
+                                            '${aloc.detalhePlaca} (${aloc.posicaoCodigo})',
+                                        highlightVolt:
+                                            aloc.tipo == AlocacaoTipo.principal,
+                                      ),
+                                    _StatusChip(
+                                      label: _statusLabel(snap.status),
+                                      bg: WayfinderTokens.transitCobaltSoft,
+                                      fg: WayfinderTokens.transitCobalt,
+                                    ),
+                                    _StatusChip(
+                                      label: 'Confianca: ${conf.label}',
+                                      bg: conf.bg,
+                                      fg: conf.fg,
+                                    ),
+                                    Text(
+                                      '${snap.remainingMeters.toStringAsFixed(1)} m',
+                                      style: WayfinderTypography.telemetry(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (_controller.hasGeoref &&
+                                    !snap.calibrated &&
+                                    snap.preCalibratedGpsPoint != null) ...[
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    key: const Key('nav-gps-precalib-badge'),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: WayfinderTokens.transitCobaltSoft,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      'Pre-calibracao GPS aproximada ativa; enquadre uma Ancora para precisao metrica.',
+                                      style: WayfinderTypography.body(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: WayfinderTokens.transitCobalt,
+                                      ),
+                                    ),
                                   ),
-                                _StatusChip(
-                                  label: _statusLabel(snap.status),
-                                  bg: WayfinderTokens.transitCobaltSoft,
-                                  fg: WayfinderTokens.transitCobalt,
-                                ),
-                                _StatusChip(
-                                  label: 'Confianca: ${conf.label}',
-                                  bg: conf.bg,
-                                  fg: conf.fg,
-                                ),
-                                Text(
-                                  '${snap.remainingMeters.toStringAsFixed(1)} m',
-                                  style: WayfinderTypography.telemetry(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
+                                ],
+                                if (alocs.length > 1) ...[
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      OutlinedButton.icon(
+                                        key: const Key('nav-switch-alocacao-btn'),
+                                        onPressed: _controller.switchToNextAlocacao,
+                                        icon: const Icon(Icons.swap_horiz, size: 18),
+                                        label: const Text('Trocar alocacao'),
+                                      ),
+                                      for (final opt in alocs)
+                                        ChoiceChip(
+                                          key: Key('nav-alocacao-${opt.id}'),
+                                          label: Text(opt.posicaoCodigo),
+                                          selected: opt.id == aloc?.id,
+                                          onSelected: (_) =>
+                                              _controller.switchToAlocacao(opt),
+                                        ),
+                                    ],
                                   ),
-                                ),
+                                ],
                               ],
                             ),
-                            if (_controller.hasGeoref &&
-                                !snap.calibrated &&
-                                snap.preCalibratedGpsPoint != null) ...[
-                              const SizedBox(height: 8),
-                              Container(
-                                key: const Key('nav-gps-precalib-badge'),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      Expanded(
+                        child: arActive
+                            ? ArSimulatedCameraView(
+                                snapshot: snap,
+                                topHud: ArTopHudOverlay(
+                                  snapshot: snap,
+                                  alocacao: aloc,
+                                  confidenceLabel: conf.label,
+                                  confidenceColor: conf.fg,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: WayfinderTokens.transitCobaltSoft,
-                                  borderRadius: BorderRadius.circular(6),
+                                minimap: ArMinimapOverlay(
+                                  document: widget.storeData.planta.documento,
+                                  snapshot: snap,
+                                  nearestAnchor: _controller.nearestActiveAnchor,
                                 ),
-                                child: Text(
-                                  'Pre-calibracao GPS aproximada ativa; enquadre uma Ancora para precisao metrica.',
-                                  style: WayfinderTypography.body(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: WayfinderTokens.transitCobalt,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            if (alocs.length > 1) ...[
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                crossAxisAlignment: WrapCrossAlignment.center,
+                                arrivalCard: isArrival
+                                    ? ArrivalCardOverlay(
+                                        produto: widget.produto,
+                                        alocacao: aloc,
+                                        confirmed: _controller.arrivalConfirmed,
+                                        loadPhoto: _controller.loadProductPhoto,
+                                        onConfirmFound:
+                                            _controller.confirmArrivalFound,
+                                        onSearchAnother: () =>
+                                            Navigator.of(context).pop(
+                                          _controller.calibrationCarryover,
+                                        ),
+                                      )
+                                    : null,
+                              )
+                            : Stack(
                                 children: [
-                                  OutlinedButton.icon(
-                                    key: const Key('nav-switch-alocacao-btn'),
-                                    onPressed: _controller.switchToNextAlocacao,
-                                    icon: const Icon(Icons.swap_horiz, size: 18),
-                                    label: const Text('Trocar alocacao'),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: Container(
+                                      key: const Key('nav-2d-canvas'),
+                                      decoration: BoxDecoration(
+                                        color: WayfinderTokens.paper50,
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: WayfinderTokens.ink950,
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: InteractiveViewer(
+                                        minScale: 0.6,
+                                        maxScale: 4.0,
+                                        child: LayoutBuilder(
+                                          builder: (context, constraints) =>
+                                              CustomPaint(
+                                            size: Size(
+                                              constraints.maxWidth,
+                                              constraints.maxHeight,
+                                            ),
+                                            painter: _Navigation2dPainter(
+                                              document: widget
+                                                  .storeData.planta.documento,
+                                              snapshot: snap,
+                                              showGpsCircle:
+                                                  _controller.hasGeoref &&
+                                                      !snap.calibrated &&
+                                                      snap.preCalibratedGpsPoint !=
+                                                          null,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                  for (final opt in alocs)
-                                    ChoiceChip(
-                                      key: Key('nav-alocacao-${opt.id}'),
-                                      label: Text(opt.posicaoCodigo),
-                                      selected: opt.id == aloc?.id,
-                                      onSelected: (_) =>
-                                          _controller.switchToAlocacao(opt),
+                                  if (isArrival)
+                                    Positioned(
+                                      left: 20,
+                                      right: 20,
+                                      bottom: 12,
+                                      child: ArrivalCardOverlay(
+                                        produto: widget.produto,
+                                        alocacao: aloc,
+                                        confirmed: _controller.arrivalConfirmed,
+                                        loadPhoto: _controller.loadProductPhoto,
+                                        onConfirmFound:
+                                            _controller.confirmArrivalFound,
+                                        onSearchAnother: () =>
+                                            Navigator.of(context).pop(
+                                          _controller.calibrationCarryover,
+                                        ),
+                                      ),
                                     ),
                                 ],
                               ),
-                            ],
-                          ],
-                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Container(
-                          key: const Key('nav-2d-canvas'),
-                          decoration: BoxDecoration(
-                            color: WayfinderTokens.paper50,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: WayfinderTokens.ink950,
-                              width: 1.5,
-                            ),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: InteractiveViewer(
-                            minScale: 0.6,
-                            maxScale: 4.0,
-                            child: LayoutBuilder(
-                              builder: (context, constraints) => CustomPaint(
-                                size: Size(
-                                  constraints.maxWidth,
-                                  constraints.maxHeight,
-                                ),
-                                painter: _Navigation2dPainter(
-                                  document: widget.storeData.planta.documento,
-                                  snapshot: snap,
-                                  showGpsCircle: _controller.hasGeoref &&
-                                      !snap.calibrated &&
-                                      snap.preCalibratedGpsPoint != null,
-                                ),
+                      if (_controller.tracker is SimulatedSpatialTracker)
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              OutlinedButton(
+                                key: const Key('nav-sim-read-anchor'),
+                                onPressed: _controller.triggerSimulatedAnchorRead,
+                                child: const Text('Ler Ancora'),
                               ),
-                            ),
+                              OutlinedButton(
+                                key: const Key('nav-sim-walk'),
+                                onPressed: _controller.triggerSimulatedWalkStep,
+                                child: const Text('Andar +2m'),
+                              ),
+                              OutlinedButton(
+                                key: const Key('nav-sim-deviate'),
+                                onPressed: _controller.triggerSimulatedDeviation,
+                                child: const Text('Desviar 3m'),
+                              ),
+                              OutlinedButton(
+                                key: const Key('nav-sim-vio-loss'),
+                                onPressed: _controller.triggerSimulatedVioLoss,
+                                child: const Text('Perda VIO (3s)'),
+                              ),
+                            ],
                           ),
-                        ),
-                      ),
-                    ),
-                    if (_controller.tracker is SimulatedSpatialTracker)
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            OutlinedButton(
-                              key: const Key('nav-sim-read-anchor'),
-                              onPressed: _controller.triggerSimulatedAnchorRead,
-                              child: const Text('Ler Ancora'),
-                            ),
-                            OutlinedButton(
-                              key: const Key('nav-sim-walk'),
-                              onPressed: _controller.triggerSimulatedWalkStep,
-                              child: const Text('Andar +2m'),
-                            ),
-                            OutlinedButton(
-                              key: const Key('nav-sim-deviate'),
-                              onPressed: _controller.triggerSimulatedDeviation,
-                              child: const Text('Desviar 3m'),
-                            ),
-                            OutlinedButton(
-                              key: const Key('nav-sim-vio-loss'),
-                              onPressed: _controller.triggerSimulatedVioLoss,
-                              child: const Text('Perda VIO (3s)'),
-                            ),
-                          ],
-                        ),
-                      )
-                    else
-                      const SizedBox(height: 12),
-                  ],
-                ),
+                        )
+                      else
+                        const SizedBox(height: 12),
+                    ],
+                  ),
+          ),
         );
       },
     );

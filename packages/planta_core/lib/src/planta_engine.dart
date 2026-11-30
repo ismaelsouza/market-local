@@ -736,4 +736,12 @@ class PlantaEngine {
       longitude: longitude,
     );
   }
+
+  /// Retorna a `Ancora` ativa mais proxima de um ponto metrico da `Planta`.
+  static NearestAnchorInfo? findNearestActiveAnchor(
+    PlantaDocument document,
+    MetricPoint referencePoint,
+  ) {
+    return PlantaRouter.findNearestActiveAnchor(document, referencePoint);
+  }
 }
