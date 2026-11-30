@@ -328,7 +328,7 @@
 
     .progress-fill {
       height: 100%;
-      width: 76.9%;
+      width: 84.6%;
       background: linear-gradient(90deg, var(--ink-950) 0%, var(--transit-cobalt) 75%, var(--status-ok) 100%);
       border-radius: 999px;
     }
@@ -753,7 +753,7 @@
       </div>
       <div class="env-badges">
         <span class="pill pill-volt">ENV: DSV · HTTPS</span>
-        <span class="pill pill-dark">branch: develop · #10</span>
+        <span class="pill pill-dark">branch: develop · #11</span>
         <span id="health-pill" class="pill pill-warn">
           <span class="dot"></span>
           <span id="health-text">Verificando API...</span>
@@ -775,9 +775,9 @@
         <div class="progress-box">
           <div class="progress-header">
             <span>Progresso do MVP (Issues #01 a #13)</span>
-            <span class="mono">10 / 13 concluídas · 76,9%</span>
+            <span class="mono">11 / 13 concluídas · 84,6%</span>
           </div>
-          <div class="progress-track" aria-label="Progresso de 76,9%">
+          <div class="progress-track" aria-label="Progresso de 84,6%">
             <div class="progress-fill"></div>
           </div>
         </div>
@@ -803,7 +803,7 @@
           </div>
           <div class="telemetry-cell">
             <span class="telemetry-label">Última entrega</span>
-            <span class="telemetry-value">30/11/2026 · #10</span>
+            <span class="telemetry-value">30/11/2026 · #11</span>
           </div>
         </div>
       </aside>
@@ -811,14 +811,14 @@
 
     <section class="kpis" aria-label="Indicadores de engenharia">
       <div class="kpi-card">
-        <div class="kpi-num">10 / 13</div>
+        <div class="kpi-num">11 / 13</div>
         <div class="kpi-label">Issues entregues em DSV</div>
-        <div class="kpi-sub">#01 até #10 resolvidas</div>
+        <div class="kpi-sub">#01 até #11 resolvidas</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-num">98</div>
+        <div class="kpi-num">105</div>
         <div class="kpi-label">Testes automatizados passando</div>
-        <div class="kpi-sub">27 API · 42 planta_core · 29 Flutter</div>
+        <div class="kpi-sub">27 API · 42 core · 4 C99 · 32 App</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-num">0</div>
@@ -826,9 +826,9 @@
         <div class="kpi-sub">make verify-all verde (WASM OK)</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-num">#11</div>
+        <div class="kpi-num">#12</div>
         <div class="kpi-label">Próxima issue na fila</div>
-        <div class="kpi-sub">Núcleo AprilTag C99/C++ + iOS ARKit</div>
+        <div class="kpi-sub">Adapter AR Android (ARCore + NDK)</div>
       </div>
     </section>
 
@@ -944,7 +944,7 @@
 
     <section class="split-grid">
       <div class="panel">
-        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Concluído neste ambiente (#01 – #10)</h3>
+        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Concluído neste ambiente (#01 – #11)</h3>
         <ul class="issue-list">
           <li class="issue-item">
             <span class="issue-code">#01</span>
@@ -1026,27 +1026,27 @@
             </div>
             <span class="pill pill-ok">Entregue</span>
           </li>
+          <li class="issue-item">
+            <span class="issue-code">#11</span>
+            <div>
+              <div class="issue-title">Núcleo AprilTag 3 (C99) + Adapter AR iOS (ARKit + RealityKit)</div>
+              <div class="issue-desc"><code>wayfinder_apriltag_core</code> com <code>estimate_tag_pose</code> 6DoF, filtro temporal e rasante, ponte Platform Channels e seta 3D em <code>UiKitView</code>.</div>
+            </div>
+            <span class="pill pill-ok">Entregue</span>
+          </li>
         </ul>
       </div>
 
       <div class="panel">
-        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Próximos passos (#11 – #13)</h3>
+        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Próximos passos (#12 – #13)</h3>
         <ul class="issue-list">
           <li class="issue-item next-up">
-            <span class="issue-code">#11</span>
-            <div>
-              <div class="issue-title">Núcleo C99/C++ AprilTag 3 + Adapter AR iOS (ARKit)</div>
-              <div class="issue-desc"><code>solvePnP</code> em escala métrica e renderização nativa via ARKit + RealityKit sob o HUD Flutter.</div>
-            </div>
-            <span class="pill pill-cobalt">Próxima</span>
-          </li>
-          <li class="issue-item">
             <span class="issue-code">#12</span>
             <div>
               <div class="issue-title">Adapter AR Android (ARCore + SceneView/Filament + NDK)</div>
               <div class="issue-desc">Integração nativa sem vazamento de frames e degradação automática para 2D sem suporte ARCore.</div>
             </div>
-            <span class="pill pill-warn">Na fila</span>
+            <span class="pill pill-cobalt">Próxima</span>
           </li>
           <li class="issue-item">
             <span class="issue-code">#13</span>

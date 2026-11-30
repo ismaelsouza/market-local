@@ -7,6 +7,7 @@ import '../buyer/location_provider.dart';
 import '../offline/buyer_models.dart';
 import '../offline/buyer_sync_api_client.dart';
 import '../offline/store_local_repository.dart';
+import 'platform_spatial_tracker.dart';
 
 class NavigationController extends ChangeNotifier {
   NavigationController({
@@ -17,17 +18,19 @@ class NavigationController extends ChangeNotifier {
     SpatialTracker? spatialTracker,
     this.locationProvider,
     this.initialCalibration,
-  })  : tracker = spatialTracker ?? SimulatedSpatialTracker(isArSupported: true),
+  })  : _injectedTracker = spatialTracker,
         _ownsTracker = spatialTracker == null;
 
   final CachedStoreData storeData;
   final BuyerProduto produto;
   final StoreLocalRepository repository;
   final BuyerSyncApiClient apiClient;
-  final SpatialTracker tracker;
+  final SpatialTracker? _injectedTracker;
   final LocationProvider? locationProvider;
   final CalibrationCarryover? initialCalibration;
   final bool _ownsTracker;
+
+  late final SpatialTracker tracker;
 
   late final WalkableGraph graph;
   late final NavigationSessionEngine _engine;
@@ -69,6 +72,14 @@ class NavigationController extends ChangeNotifier {
       _initialized ? _engine.snapshot.toCarryover() : null;
 
   Future<void> initialize() async {
+    if (_injectedTracker != null) {
+      tracker = _injectedTracker;
+    } else if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      tracker = await PlatformSpatialTracker.create();
+    } else {
+      tracker = SimulatedSpatialTracker(isArSupported: true);
+    }
+
     graph = PlantaEngine.buildWalkableGraph(storeData.planta.documento);
     _engine = NavigationSessionEngine(
       graph: graph,
@@ -103,6 +114,14 @@ class NavigationController extends ChangeNotifier {
         _activeAlocacao = best;
         _engine.updateGoal(_goalPointOf(best));
       }
+    }
+
+    final activeTracker = tracker;
+    if (activeTracker is PlatformSpatialTracker) {
+      await activeTracker.configureAnchors(
+        storeData.planta.documento.blocks.whereType<AnchorBlock>().toList(),
+      );
+      await _syncNativeLookAhead(_engine.snapshot.lookAheadTarget);
     }
 
     _sub = tracker.events.listen(_handleEvent);
@@ -153,7 +172,8 @@ class NavigationController extends ChangeNotifier {
     if (!_initialized || _disposed) return;
     _manualAlocacaoOverride = true;
     _activeAlocacao = alocacao;
-    _engine.updateGoal(_goalPointOf(alocacao));
+    final next = _engine.updateGoal(_goalPointOf(alocacao));
+    unawaited(_syncNativeLookAhead(next.lookAheadTarget));
     _safeNotify();
   }
 
@@ -293,7 +313,15 @@ class NavigationController extends ChangeNotifier {
       );
     }
 
+    unawaited(_syncNativeLookAhead(next.lookAheadTarget));
     _safeNotify();
+  }
+
+  Future<void> _syncNativeLookAhead(MetricPoint? target) async {
+    final activeTracker = tracker;
+    if (activeTracker is PlatformSpatialTracker && target != null) {
+      await activeTracker.setLookAheadTarget(target);
+    }
   }
 
   Future<void> _recordOutbox(

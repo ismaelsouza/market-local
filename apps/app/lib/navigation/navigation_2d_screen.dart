@@ -12,7 +12,9 @@ import '../offline/buyer_models.dart';
 import '../offline/buyer_sync_api_client.dart';
 import '../offline/store_local_repository.dart';
 import 'ar_camera_widgets.dart';
+import 'native_ar_camera_view.dart';
 import 'navigation_controller.dart';
+import 'platform_spatial_tracker.dart';
 
 class Navigation2dScreen extends StatefulWidget {
   const Navigation2dScreen({
@@ -278,34 +280,68 @@ class _Navigation2dScreenState extends State<Navigation2dScreen> {
                       ],
                       Expanded(
                         child: arActive
-                            ? ArSimulatedCameraView(
-                                snapshot: snap,
-                                topHud: ArTopHudOverlay(
-                                  snapshot: snap,
-                                  alocacao: aloc,
-                                  confidenceLabel: conf.label,
-                                  confidenceColor: conf.fg,
-                                ),
-                                minimap: ArMinimapOverlay(
-                                  document: widget.storeData.planta.documento,
-                                  snapshot: snap,
-                                  nearestAnchor: _controller.nearestActiveAnchor,
-                                ),
-                                arrivalCard: isArrival
-                                    ? ArrivalCardOverlay(
-                                        produto: widget.produto,
-                                        alocacao: aloc,
-                                        confirmed: _controller.arrivalConfirmed,
-                                        loadPhoto: _controller.loadProductPhoto,
-                                        onConfirmFound:
-                                            _controller.confirmArrivalFound,
-                                        onSearchAnother: () =>
-                                            Navigator.of(context).pop(
-                                          _controller.calibrationCarryover,
-                                        ),
-                                      )
-                                    : null,
-                              )
+                            ? (_controller.tracker is PlatformSpatialTracker
+                                ? NativeArCameraHost(
+                                    topHud: ArTopHudOverlay(
+                                      snapshot: snap,
+                                      alocacao: aloc,
+                                      confidenceLabel: conf.label,
+                                      confidenceColor: conf.fg,
+                                    ),
+                                    minimap: ArMinimapOverlay(
+                                      document: widget.storeData.planta.documento,
+                                      snapshot: snap,
+                                      nearestAnchor:
+                                          _controller.nearestActiveAnchor,
+                                    ),
+                                    arrivalCard: isArrival
+                                        ? ArrivalCardOverlay(
+                                            produto: widget.produto,
+                                            alocacao: aloc,
+                                            confirmed:
+                                                _controller.arrivalConfirmed,
+                                            loadPhoto:
+                                                _controller.loadProductPhoto,
+                                            onConfirmFound:
+                                                _controller.confirmArrivalFound,
+                                            onSearchAnother: () =>
+                                                Navigator.of(context).pop(
+                                              _controller.calibrationCarryover,
+                                            ),
+                                          )
+                                        : null,
+                                  )
+                                : ArSimulatedCameraView(
+                                    snapshot: snap,
+                                    topHud: ArTopHudOverlay(
+                                      snapshot: snap,
+                                      alocacao: aloc,
+                                      confidenceLabel: conf.label,
+                                      confidenceColor: conf.fg,
+                                    ),
+                                    minimap: ArMinimapOverlay(
+                                      document: widget.storeData.planta.documento,
+                                      snapshot: snap,
+                                      nearestAnchor:
+                                          _controller.nearestActiveAnchor,
+                                    ),
+                                    arrivalCard: isArrival
+                                        ? ArrivalCardOverlay(
+                                            produto: widget.produto,
+                                            alocacao: aloc,
+                                            confirmed:
+                                                _controller.arrivalConfirmed,
+                                            loadPhoto:
+                                                _controller.loadProductPhoto,
+                                            onConfirmFound:
+                                                _controller.confirmArrivalFound,
+                                            onSearchAnother: () =>
+                                                Navigator.of(context).pop(
+                                              _controller.calibrationCarryover,
+                                            ),
+                                          )
+                                        : null,
+                                  ))
                             : Stack(
                                 children: [
                                   Padding(

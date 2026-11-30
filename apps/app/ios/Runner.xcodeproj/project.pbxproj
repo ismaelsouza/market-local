@@ -16,6 +16,37 @@
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
+		AA014AA7E75375CF2F99C6CC /* WayfinderArModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA3813F038156CF7AD765D3A /* WayfinderArModels.swift */; };
+		AA541BFE2AE4758CBF6D5466 /* WayfinderArSessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1E2BCC8772AB07A3AE3A50 /* WayfinderArSessionManager.swift */; };
+		AA68030EA7A687C844409A16 /* WayfinderRealityKitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA7D507A36EAD44B73898DA7 /* WayfinderRealityKitView.swift */; };
+		AA3DDF8F5A3EA452412660E1 /* WayfinderArPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA70246E9AF849D6D2E378D3 /* WayfinderArPlugin.swift */; };
+		AA85BC41EDEC2E4C0E1DA0AE /* wayfinder_apriltag.c in Sources */ = {isa = PBXBuildFile; fileRef = AA48F66932100CC85AE45889 /* wayfinder_apriltag.c */; };
+		AA1056F83EA632E47DFD4AEC /* apriltag.c in Sources */ = {isa = PBXBuildFile; fileRef = AA358152B955E658792B1975 /* apriltag.c */; };
+		AA36F5A89E87DF94A2A0A035 /* apriltag_pose.c in Sources */ = {isa = PBXBuildFile; fileRef = AA2735160422F6B6C62D1E53 /* apriltag_pose.c */; };
+		AA0D675AA9BFAFDDB25F8923 /* apriltag_quad_thresh.c in Sources */ = {isa = PBXBuildFile; fileRef = AA0179E91ADF23E2F0983052 /* apriltag_quad_thresh.c */; };
+		AAAF63E857E906F585C92114 /* tag36h11.c in Sources */ = {isa = PBXBuildFile; fileRef = AA20F62D2741E480627FF3FA /* tag36h11.c */; };
+		AA66D8A63F5B0F3262CD7CE9 /* tagStandard41h12.c in Sources */ = {isa = PBXBuildFile; fileRef = AA1D2086CFA21C0314E509CD /* tagStandard41h12.c */; };
+		AAAA1B7F335B7F31632E00F8 /* g2d.c in Sources */ = {isa = PBXBuildFile; fileRef = AADBA54A3A0FE8785A054EE2 /* g2d.c */; };
+		AAC6BF0A39EFDC3282427634 /* getopt.c in Sources */ = {isa = PBXBuildFile; fileRef = AAE91EDFE990B72D71B5D525 /* getopt.c */; };
+		AA9C81282C06AEA6ECAA4F0E /* homography.c in Sources */ = {isa = PBXBuildFile; fileRef = AA93A6F25B704EF1B428FFE2 /* homography.c */; };
+		AA4284715945AA4028FF35DC /* image_u8.c in Sources */ = {isa = PBXBuildFile; fileRef = AA8383A8402FC9E48B162AAF /* image_u8.c */; };
+		AAFF75CD1FA10761C5F88324 /* image_u8_parallel.c in Sources */ = {isa = PBXBuildFile; fileRef = AA710F64151D343AF9616BAB /* image_u8_parallel.c */; };
+		AA40EE704CD363D631DE69AB /* image_u8x3.c in Sources */ = {isa = PBXBuildFile; fileRef = AAE628A2FB557389AA26DBBF /* image_u8x3.c */; };
+		AABF4B5E7FAC713F0ABE0C68 /* image_u8x4.c in Sources */ = {isa = PBXBuildFile; fileRef = AA7BDE125526720D8329FBD6 /* image_u8x4.c */; };
+		AA88ACAA01A3C7C78E1675DB /* matd.c in Sources */ = {isa = PBXBuildFile; fileRef = AAA6FB41F3C1DB7AE1B5A8CB /* matd.c */; };
+		AA00D355AD89963E3E9D1E8B /* pam.c in Sources */ = {isa = PBXBuildFile; fileRef = AA13C04E86DD7F9BF87052D9 /* pam.c */; };
+		AA2F822BB25920E8863D7DD1 /* pjpeg-idct.c in Sources */ = {isa = PBXBuildFile; fileRef = AAA92C7D7E0C64B83D1CF974 /* pjpeg-idct.c */; };
+		AA26B05E45837E7EC52F82A9 /* pjpeg.c in Sources */ = {isa = PBXBuildFile; fileRef = AA11358DF5FFAC291108EC9E /* pjpeg.c */; };
+		AA6E60B0E3FF366B8B7CA96B /* pnm.c in Sources */ = {isa = PBXBuildFile; fileRef = AA747C889B1AAC9B6AFF6071 /* pnm.c */; };
+		AAB46DB984A6E39269745CCC /* pthreads_cross.c in Sources */ = {isa = PBXBuildFile; fileRef = AA8F8BDB560D8583CD97C5D3 /* pthreads_cross.c */; };
+		AACE9B8ACCE6C011D19208EE /* string_util.c in Sources */ = {isa = PBXBuildFile; fileRef = AAAC3EEC5E2D6537B3F0B4FF /* string_util.c */; };
+		AA1C9CCE589055A0715C112D /* svd22.c in Sources */ = {isa = PBXBuildFile; fileRef = AAC3DE5876502F74D89C6EEC /* svd22.c */; };
+		AA0249A53DC232ED020BA7DB /* time_util.c in Sources */ = {isa = PBXBuildFile; fileRef = AA88139AA503AD7DCB7DAD9C /* time_util.c */; };
+		AA6C8D1C4B907E35403D2305 /* unionfind.c in Sources */ = {isa = PBXBuildFile; fileRef = AABF460263ECA110AE45C16A /* unionfind.c */; };
+		AADD523F52661655D84040DE /* workerpool.c in Sources */ = {isa = PBXBuildFile; fileRef = AAADC120BFF8E9AD396CA336 /* workerpool.c */; };
+		AA43F456A382FDD44CD212FD /* zarray.c in Sources */ = {isa = PBXBuildFile; fileRef = AA4184F5A6BD8D8D01BB34E3 /* zarray.c */; };
+		AAA9D1D8A2F837BEFBBF98B4 /* zhash.c in Sources */ = {isa = PBXBuildFile; fileRef = AA9D873CE24DC9754EC36991 /* zhash.c */; };
+		AA692C66665D6BE9653786FC /* zmaxheap.c in Sources */ = {isa = PBXBuildFile; fileRef = AAE4240F28E2CD4ED36A613E /* zmaxheap.c */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -59,6 +90,37 @@
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AA3813F038156CF7AD765D3A /* WayfinderArModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WayfinderArModels.swift; sourceTree = "<group>"; };
+		AA1E2BCC8772AB07A3AE3A50 /* WayfinderArSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WayfinderArSessionManager.swift; sourceTree = "<group>"; };
+		AA7D507A36EAD44B73898DA7 /* WayfinderRealityKitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WayfinderRealityKitView.swift; sourceTree = "<group>"; };
+		AA70246E9AF849D6D2E378D3 /* WayfinderArPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WayfinderArPlugin.swift; sourceTree = "<group>"; };
+		AA48F66932100CC85AE45889 /* wayfinder_apriltag.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = wayfinder_apriltag.c; path = "../../../packages/wayfinder_apriltag_core/src/wayfinder_apriltag.c"; sourceTree = SOURCE_ROOT; };
+		AA358152B955E658792B1975 /* apriltag.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = apriltag.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/apriltag.c"; sourceTree = SOURCE_ROOT; };
+		AA2735160422F6B6C62D1E53 /* apriltag_pose.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = apriltag_pose.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/apriltag_pose.c"; sourceTree = SOURCE_ROOT; };
+		AA0179E91ADF23E2F0983052 /* apriltag_quad_thresh.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = apriltag_quad_thresh.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/apriltag_quad_thresh.c"; sourceTree = SOURCE_ROOT; };
+		AA20F62D2741E480627FF3FA /* tag36h11.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = tag36h11.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/tag36h11.c"; sourceTree = SOURCE_ROOT; };
+		AA1D2086CFA21C0314E509CD /* tagStandard41h12.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = tagStandard41h12.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/tagStandard41h12.c"; sourceTree = SOURCE_ROOT; };
+		AADBA54A3A0FE8785A054EE2 /* g2d.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = g2d.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/g2d.c"; sourceTree = SOURCE_ROOT; };
+		AAE91EDFE990B72D71B5D525 /* getopt.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = getopt.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/getopt.c"; sourceTree = SOURCE_ROOT; };
+		AA93A6F25B704EF1B428FFE2 /* homography.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = homography.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/homography.c"; sourceTree = SOURCE_ROOT; };
+		AA8383A8402FC9E48B162AAF /* image_u8.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = image_u8.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/image_u8.c"; sourceTree = SOURCE_ROOT; };
+		AA710F64151D343AF9616BAB /* image_u8_parallel.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = image_u8_parallel.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/image_u8_parallel.c"; sourceTree = SOURCE_ROOT; };
+		AAE628A2FB557389AA26DBBF /* image_u8x3.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = image_u8x3.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/image_u8x3.c"; sourceTree = SOURCE_ROOT; };
+		AA7BDE125526720D8329FBD6 /* image_u8x4.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = image_u8x4.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/image_u8x4.c"; sourceTree = SOURCE_ROOT; };
+		AAA6FB41F3C1DB7AE1B5A8CB /* matd.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = matd.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/matd.c"; sourceTree = SOURCE_ROOT; };
+		AA13C04E86DD7F9BF87052D9 /* pam.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = pam.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/pam.c"; sourceTree = SOURCE_ROOT; };
+		AAA92C7D7E0C64B83D1CF974 /* pjpeg-idct.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = pjpeg-idct.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/pjpeg-idct.c"; sourceTree = SOURCE_ROOT; };
+		AA11358DF5FFAC291108EC9E /* pjpeg.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = pjpeg.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/pjpeg.c"; sourceTree = SOURCE_ROOT; };
+		AA747C889B1AAC9B6AFF6071 /* pnm.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = pnm.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/pnm.c"; sourceTree = SOURCE_ROOT; };
+		AA8F8BDB560D8583CD97C5D3 /* pthreads_cross.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = pthreads_cross.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/pthreads_cross.c"; sourceTree = SOURCE_ROOT; };
+		AAAC3EEC5E2D6537B3F0B4FF /* string_util.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = string_util.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/string_util.c"; sourceTree = SOURCE_ROOT; };
+		AAC3DE5876502F74D89C6EEC /* svd22.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = svd22.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/svd22.c"; sourceTree = SOURCE_ROOT; };
+		AA88139AA503AD7DCB7DAD9C /* time_util.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = time_util.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/time_util.c"; sourceTree = SOURCE_ROOT; };
+		AABF460263ECA110AE45C16A /* unionfind.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = unionfind.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/unionfind.c"; sourceTree = SOURCE_ROOT; };
+		AAADC120BFF8E9AD396CA336 /* workerpool.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = workerpool.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/workerpool.c"; sourceTree = SOURCE_ROOT; };
+		AA4184F5A6BD8D8D01BB34E3 /* zarray.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = zarray.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/zarray.c"; sourceTree = SOURCE_ROOT; };
+		AA9D873CE24DC9754EC36991 /* zhash.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = zhash.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/zhash.c"; sourceTree = SOURCE_ROOT; };
+		AAE4240F28E2CD4ED36A613E /* zmaxheap.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = zmaxheap.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/zmaxheap.c"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -100,6 +162,7 @@
 				97C146F01CF9000F007C117D /* Runner */,
 				97C146EF1CF9000F007C117D /* Products */,
 				331C8082294A63A400263BE5 /* RunnerTests */,
+				AA1522D4B86BA596E8761A3D /* WayfinderAprilTagCore */,
 			);
 			sourceTree = "<group>";
 		};
@@ -124,8 +187,54 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
+				AA6503FAF995E42666D9956A /* WayfinderAr */,
 			);
 			path = Runner;
+			sourceTree = "<group>";
+		};
+		AA6503FAF995E42666D9956A /* WayfinderAr */ = {
+			isa = PBXGroup;
+			children = (
+				AA3813F038156CF7AD765D3A /* WayfinderArModels.swift */,
+				AA1E2BCC8772AB07A3AE3A50 /* WayfinderArSessionManager.swift */,
+				AA7D507A36EAD44B73898DA7 /* WayfinderRealityKitView.swift */,
+				AA70246E9AF849D6D2E378D3 /* WayfinderArPlugin.swift */,
+			);
+			path = WayfinderAr;
+			sourceTree = "<group>";
+		};
+		AA1522D4B86BA596E8761A3D /* WayfinderAprilTagCore */ = {
+			isa = PBXGroup;
+			children = (
+				AA48F66932100CC85AE45889 /* wayfinder_apriltag.c */,
+				AA358152B955E658792B1975 /* apriltag.c */,
+				AA2735160422F6B6C62D1E53 /* apriltag_pose.c */,
+				AA0179E91ADF23E2F0983052 /* apriltag_quad_thresh.c */,
+				AA20F62D2741E480627FF3FA /* tag36h11.c */,
+				AA1D2086CFA21C0314E509CD /* tagStandard41h12.c */,
+				AADBA54A3A0FE8785A054EE2 /* g2d.c */,
+				AAE91EDFE990B72D71B5D525 /* getopt.c */,
+				AA93A6F25B704EF1B428FFE2 /* homography.c */,
+				AA8383A8402FC9E48B162AAF /* image_u8.c */,
+				AA710F64151D343AF9616BAB /* image_u8_parallel.c */,
+				AAE628A2FB557389AA26DBBF /* image_u8x3.c */,
+				AA7BDE125526720D8329FBD6 /* image_u8x4.c */,
+				AAA6FB41F3C1DB7AE1B5A8CB /* matd.c */,
+				AA13C04E86DD7F9BF87052D9 /* pam.c */,
+				AAA92C7D7E0C64B83D1CF974 /* pjpeg-idct.c */,
+				AA11358DF5FFAC291108EC9E /* pjpeg.c */,
+				AA747C889B1AAC9B6AFF6071 /* pnm.c */,
+				AA8F8BDB560D8583CD97C5D3 /* pthreads_cross.c */,
+				AAAC3EEC5E2D6537B3F0B4FF /* string_util.c */,
+				AAC3DE5876502F74D89C6EEC /* svd22.c */,
+				AA88139AA503AD7DCB7DAD9C /* time_util.c */,
+				AABF460263ECA110AE45C16A /* unionfind.c */,
+				AAADC120BFF8E9AD396CA336 /* workerpool.c */,
+				AA4184F5A6BD8D8D01BB34E3 /* zarray.c */,
+				AA9D873CE24DC9754EC36991 /* zhash.c */,
+				AAE4240F28E2CD4ED36A613E /* zmaxheap.c */,
+			);
+			name = WayfinderAprilTagCore;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -284,6 +393,37 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
+				AA014AA7E75375CF2F99C6CC /* WayfinderArModels.swift in Sources */,
+				AA541BFE2AE4758CBF6D5466 /* WayfinderArSessionManager.swift in Sources */,
+				AA68030EA7A687C844409A16 /* WayfinderRealityKitView.swift in Sources */,
+				AA3DDF8F5A3EA452412660E1 /* WayfinderArPlugin.swift in Sources */,
+				AA85BC41EDEC2E4C0E1DA0AE /* wayfinder_apriltag.c in Sources */,
+				AA1056F83EA632E47DFD4AEC /* apriltag.c in Sources */,
+				AA36F5A89E87DF94A2A0A035 /* apriltag_pose.c in Sources */,
+				AA0D675AA9BFAFDDB25F8923 /* apriltag_quad_thresh.c in Sources */,
+				AAAF63E857E906F585C92114 /* tag36h11.c in Sources */,
+				AA66D8A63F5B0F3262CD7CE9 /* tagStandard41h12.c in Sources */,
+				AAAA1B7F335B7F31632E00F8 /* g2d.c in Sources */,
+				AAC6BF0A39EFDC3282427634 /* getopt.c in Sources */,
+				AA9C81282C06AEA6ECAA4F0E /* homography.c in Sources */,
+				AA4284715945AA4028FF35DC /* image_u8.c in Sources */,
+				AAFF75CD1FA10761C5F88324 /* image_u8_parallel.c in Sources */,
+				AA40EE704CD363D631DE69AB /* image_u8x3.c in Sources */,
+				AABF4B5E7FAC713F0ABE0C68 /* image_u8x4.c in Sources */,
+				AA88ACAA01A3C7C78E1675DB /* matd.c in Sources */,
+				AA00D355AD89963E3E9D1E8B /* pam.c in Sources */,
+				AA2F822BB25920E8863D7DD1 /* pjpeg-idct.c in Sources */,
+				AA26B05E45837E7EC52F82A9 /* pjpeg.c in Sources */,
+				AA6E60B0E3FF366B8B7CA96B /* pnm.c in Sources */,
+				AAB46DB984A6E39269745CCC /* pthreads_cross.c in Sources */,
+				AACE9B8ACCE6C011D19208EE /* string_util.c in Sources */,
+				AA1C9CCE589055A0715C112D /* svd22.c in Sources */,
+				AA0249A53DC232ED020BA7DB /* time_util.c in Sources */,
+				AA6C8D1C4B907E35403D2305 /* unionfind.c in Sources */,
+				AADD523F52661655D84040DE /* workerpool.c in Sources */,
+				AA43F456A382FDD44CD212FD /* zarray.c in Sources */,
+				AAA9D1D8A2F837BEFBBF98B4 /* zhash.c in Sources */,
+				AA692C66665D6BE9653786FC /* zmaxheap.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -384,6 +524,16 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = br.com.marketlocal.wayfinderApp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/include",
+					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/third_party/apriltag",
+					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/third_party/apriltag/common",
+				);
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-Wno-shift-negative-value",
+				);
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";
@@ -563,6 +713,16 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = br.com.marketlocal.wayfinderApp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/include",
+					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/third_party/apriltag",
+					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/third_party/apriltag/common",
+				);
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-Wno-shift-negative-value",
+				);
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -585,6 +745,16 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = br.com.marketlocal.wayfinderApp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/include",
+					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/third_party/apriltag",
+					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/third_party/apriltag/common",
+				);
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-Wno-shift-negative-value",
+				);
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";
