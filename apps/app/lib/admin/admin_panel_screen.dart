@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import '../design_system/wayfinder_theme.dart';
 import '../design_system/wayfinder_tokens.dart';
+import '../alocacoes/alocacoes_api_client.dart';
+import '../alocacoes/alocacoes_loja_screen.dart';
+import '../campo/barcode_scanner.dart';
+import '../campo/modo_campo_screen.dart';
 import '../catalogo/catalogo_api_client.dart';
 import '../catalogo/catalogo_produtos_screen.dart';
 import '../planta_editor/file_downloader.dart';
@@ -16,17 +20,21 @@ class AdminPanelScreen extends StatefulWidget {
     required this.controller,
     this.plantaApiClient,
     this.catalogoApiClient,
+    this.alocacoesApiClient,
     this.referenceFilePicker,
     this.acceptedFilePicker,
     this.fileDownloader,
+    this.barcodeScanner,
   });
 
   final AdminSessionController controller;
   final PlantaApiClient? plantaApiClient;
   final CatalogoApiClient? catalogoApiClient;
+  final AlocacoesApiClient? alocacoesApiClient;
   final ReferenceFilePicker? referenceFilePicker;
   final AcceptedFilePicker? acceptedFilePicker;
   final FileDownloader? fileDownloader;
+  final BarcodeScanner? barcodeScanner;
 
   @override
   State<AdminPanelScreen> createState() => _AdminPanelScreenState();
@@ -481,36 +489,38 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   Widget _buildCatalogoShortcutCard() {
     return _SectionCard(
       title: 'Catalogo Base de Produtos da Rede',
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Expanded(
-            child: Text(
-              'Mantenha Produtos com codigo_interno, 0..N EANs, sinonimos, fotos S3 e importacao CSV.',
-            ),
+          const Text(
+            'Mantenha Produtos com codigo_interno, 0..N EANs, sinonimos, fotos S3 e importacao CSV.',
           ),
-          const SizedBox(width: 12),
-          ElevatedButton(
-            key: const Key('open-catalogo-btn'),
-            onPressed: () {
-              final client = widget.catalogoApiClient ??
-                  HttpCatalogoApiClient(
-                    baseUrl: const String.fromEnvironment(
-                      'API_BASE_URL',
-                      defaultValue: 'http://127.0.0.1:3333',
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ElevatedButton(
+              key: const Key('open-catalogo-btn'),
+              onPressed: () {
+                final client = widget.catalogoApiClient ??
+                    HttpCatalogoApiClient(
+                      baseUrl: const String.fromEnvironment(
+                        'API_BASE_URL',
+                        defaultValue: 'http://127.0.0.1:3333',
+                      ),
+                    );
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CatalogoProdutosScreen(
+                      apiClient: client,
+                      sessionController: widget.controller,
+                      acceptedFilePicker: widget.acceptedFilePicker,
+                      fileDownloader: widget.fileDownloader,
                     ),
-                  );
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => CatalogoProdutosScreen(
-                    apiClient: client,
-                    sessionController: widget.controller,
-                    acceptedFilePicker: widget.acceptedFilePicker,
-                    fileDownloader: widget.fileDownloader,
                   ),
-                ),
-              );
-            },
-            child: const Text('Catalogo de Produtos'),
+                );
+              },
+              child: const Text('Catalogo de Produtos'),
+            ),
           ),
         ],
       ),
@@ -696,64 +706,125 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                 border: Border.all(color: WayfinderTokens.ink950, width: 1.5),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: WayfinderTokens.ink950,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Text(
-                      loja.codigo,
-                      style: WayfinderTypography.telemetry(
-                        fontSize: 12,
-                        color: WayfinderTokens.paper0,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      loja.nome,
-                      style: WayfinderTypography.display(fontSize: 15),
-                    ),
-                  ),
-                  if (loja.latitude != null && loja.longitude != null)
-                    Text(
-                      '(${loja.latitude!.toStringAsFixed(4)}, ${loja.longitude!.toStringAsFixed(4)})',
-                      style: WayfinderTypography.telemetry(
-                        fontSize: 11,
-                        color: WayfinderTokens.ink600,
-                      ),
-                    ),
-                  const SizedBox(width: 8),
-                  OutlinedButton(
-                    key: Key('open-planta-editor-${loja.id}'),
-                    onPressed: () {
-                      final client = widget.plantaApiClient ??
-                          HttpPlantaApiClient(
-                            baseUrl: const String.fromEnvironment(
-                              'API_BASE_URL',
-                              defaultValue: 'http://127.0.0.1:3333',
-                            ),
-                          );
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => PlantaEditorScreen(
-                            loja: loja,
-                            apiClient: client,
-                            sessionController: widget.controller,
-                            referenceFilePicker: widget.referenceFilePicker,
-                            fileDownloader: widget.fileDownloader,
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: WayfinderTokens.ink950,
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: Text(
+                          loja.codigo,
+                          style: WayfinderTypography.telemetry(
+                            fontSize: 12,
+                            color: WayfinderTokens.paper0,
                           ),
                         ),
-                      );
-                    },
-                    child: const Text('Editor de Planta'),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          loja.nome,
+                          style: WayfinderTypography.display(fontSize: 15),
+                        ),
+                      ),
+                      if (loja.latitude != null && loja.longitude != null)
+                        Text(
+                          '(${loja.latitude!.toStringAsFixed(4)}, ${loja.longitude!.toStringAsFixed(4)})',
+                          style: WayfinderTypography.telemetry(
+                            fontSize: 11,
+                            color: WayfinderTokens.ink600,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton(
+                        key: Key('open-planta-editor-${loja.id}'),
+                        onPressed: () {
+                          final client = widget.plantaApiClient ??
+                              HttpPlantaApiClient(
+                                baseUrl: const String.fromEnvironment(
+                                  'API_BASE_URL',
+                                  defaultValue: 'http://127.0.0.1:3333',
+                                ),
+                              );
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => PlantaEditorScreen(
+                                loja: loja,
+                                apiClient: client,
+                                sessionController: widget.controller,
+                                referenceFilePicker:
+                                    widget.referenceFilePicker,
+                                fileDownloader: widget.fileDownloader,
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text('Editor de Planta'),
+                      ),
+                      OutlinedButton(
+                        key: Key('open-alocacoes-${loja.id}'),
+                        onPressed: () {
+                          final client = widget.alocacoesApiClient ??
+                              HttpAlocacoesApiClient(
+                                baseUrl: const String.fromEnvironment(
+                                  'API_BASE_URL',
+                                  defaultValue: 'http://127.0.0.1:3333',
+                                ),
+                              );
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => AlocacoesLojaScreen(
+                                loja: loja,
+                                apiClient: client,
+                                sessionController: widget.controller,
+                                acceptedFilePicker: widget.acceptedFilePicker,
+                                fileDownloader: widget.fileDownloader,
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text('Alocacoes e CSV'),
+                      ),
+                      ElevatedButton(
+                        key: Key('open-modo-campo-${loja.id}'),
+                        onPressed: () {
+                          const apiBase = String.fromEnvironment(
+                            'API_BASE_URL',
+                            defaultValue: 'http://127.0.0.1:3333',
+                          );
+                          final plantaClient = widget.plantaApiClient ??
+                              HttpPlantaApiClient(baseUrl: apiBase);
+                          final alocClient = widget.alocacoesApiClient ??
+                              HttpAlocacoesApiClient(baseUrl: apiBase);
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ModoCampoScreen(
+                                loja: loja,
+                                plantaApiClient: plantaClient,
+                                alocacoesApiClient: alocClient,
+                                sessionController: widget.controller,
+                                barcodeScanner: widget.barcodeScanner,
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text('Modo Campo (Celular)'),
+                      ),
+                    ],
                   ),
                 ],
               ),

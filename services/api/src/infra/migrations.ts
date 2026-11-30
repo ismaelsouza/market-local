@@ -15,12 +15,16 @@ CREATE TABLE IF NOT EXISTS lojas (
   nome TEXT NOT NULL,
   latitude DOUBLE PRECISION NULL,
   longitude DOUBLE PRECISION NULL,
+  versao_catalogo INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (rede_id, codigo),
   CHECK ((latitude IS NULL) = (longitude IS NULL)),
   CHECK (latitude IS NULL OR (latitude >= -90 AND latitude <= 90)),
   CHECK (longitude IS NULL OR (longitude >= -180 AND longitude <= 180))
 );
+
+ALTER TABLE lojas
+  ADD COLUMN IF NOT EXISTS versao_catalogo INTEGER NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS admin_accounts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -169,9 +173,35 @@ CREATE TABLE IF NOT EXISTS alocacoes (
   posicao_id TEXT NOT NULL,
   produto_id UUID NOT NULL REFERENCES produtos(id) ON DELETE CASCADE,
   tipo TEXT NOT NULL CHECK (tipo IN ('principal', 'secundaria')),
+  dica TEXT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   FOREIGN KEY (planta_id, posicao_id) REFERENCES posicoes(planta_id, id) ON DELETE CASCADE,
   UNIQUE (produto_id, planta_id, posicao_id)
+);
+
+ALTER TABLE alocacoes
+  ADD COLUMN IF NOT EXISTS dica TEXT NULL;
+
+ALTER TABLE alocacoes
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+CREATE TABLE IF NOT EXISTS loja_produtos (
+  loja_id UUID NOT NULL REFERENCES lojas(id) ON DELETE CASCADE,
+  produto_id UUID NOT NULL REFERENCES produtos(id) ON DELETE CASCADE,
+  disponivel BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (loja_id, produto_id)
+);
+
+CREATE TABLE IF NOT EXISTS catalogo_versoes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  loja_id UUID NOT NULL REFERENCES lojas(id) ON DELETE CASCADE,
+  versao_catalogo INTEGER NOT NULL,
+  snapshot JSONB NOT NULL,
+  publicada_por UUID NULL REFERENCES admin_accounts(id) ON DELETE SET NULL,
+  publicada_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (loja_id, versao_catalogo)
 );
 `;
 

@@ -7,6 +7,48 @@ import 'package:planta_core/planta_core.dart';
 import '../design_system/wayfinder_theme.dart';
 import '../design_system/wayfinder_tokens.dart';
 
+class PlantaLayerVisibility {
+  const PlantaLayerVisibility({
+    this.showGondolas = true,
+    this.showPosicoes = true,
+    this.showAnchors = true,
+    this.showSuggestions = true,
+  });
+
+  final bool showGondolas;
+  final bool showPosicoes;
+  final bool showAnchors;
+  final bool showSuggestions;
+
+  PlantaLayerVisibility copyWith({
+    bool? showGondolas,
+    bool? showPosicoes,
+    bool? showAnchors,
+    bool? showSuggestions,
+  }) {
+    return PlantaLayerVisibility(
+      showGondolas: showGondolas ?? this.showGondolas,
+      showPosicoes: showPosicoes ?? this.showPosicoes,
+      showAnchors: showAnchors ?? this.showAnchors,
+      showSuggestions: showSuggestions ?? this.showSuggestions,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is PlantaLayerVisibility &&
+            other.showGondolas == showGondolas &&
+            other.showPosicoes == showPosicoes &&
+            other.showAnchors == showAnchors &&
+            other.showSuggestions == showSuggestions;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(showGondolas, showPosicoes, showAnchors, showSuggestions);
+}
+
 class PlantaCanvas extends StatefulWidget {
   const PlantaCanvas({
     super.key,
@@ -19,12 +61,15 @@ class PlantaCanvas extends StatefulWidget {
     this.referenceContentType,
     this.pdfSheetSizePx,
     this.selectedBlockId,
+    this.selectedPosicaoId,
+    this.layerVisibility = const PlantaLayerVisibility(),
     this.isCalibratingRuler = false,
     this.rulerPointA,
     this.rulerPointB,
     this.anchorSuggestions = const [],
     this.onRulerTap,
     this.onAcceptSuggestion,
+    this.onSelectPosicao,
     required this.onSelectBlock,
     this.onMoveBlock,
   });
@@ -38,12 +83,15 @@ class PlantaCanvas extends StatefulWidget {
   final String? referenceContentType;
   final Size? pdfSheetSizePx;
   final String? selectedBlockId;
+  final String? selectedPosicaoId;
+  final PlantaLayerVisibility layerVisibility;
   final bool isCalibratingRuler;
   final MetricPoint? rulerPointA;
   final MetricPoint? rulerPointB;
   final List<AnchorSuggestion> anchorSuggestions;
   final ValueChanged<MetricPoint>? onRulerTap;
   final ValueChanged<AnchorSuggestion>? onAcceptSuggestion;
+  final ValueChanged<GeneratedPosicao?>? onSelectPosicao;
   final ValueChanged<String?> onSelectBlock;
   final void Function(String blockId, double newX, double newY)? onMoveBlock;
 
@@ -83,6 +131,8 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
       }
     }
 
+    final bool allowDragMove = widget.onMoveBlock != null;
+
     return Container(
       decoration: BoxDecoration(
         color: WayfinderTokens.paper50,
@@ -95,25 +145,25 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
             minScale: 0.4,
             maxScale: 3.5,
             constrained: false,
-            panEnabled: _panCameraMode,
+            panEnabled: !allowDragMove || _panCameraMode,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               dragStartBehavior: DragStartBehavior.down,
               onTapUp: (details) => _handleTap(details.localPosition),
               onPanDown:
-                  _panCameraMode || widget.isCalibratingRuler
+                  !allowDragMove || _panCameraMode || widget.isCalibratingRuler
                       ? null
                       : (details) => _handlePanDown(details.localPosition),
               onPanStart:
-                  _panCameraMode || widget.isCalibratingRuler
+                  !allowDragMove || _panCameraMode || widget.isCalibratingRuler
                       ? null
                       : (details) => _handlePanStart(details.localPosition),
               onPanUpdate:
-                  _panCameraMode || widget.isCalibratingRuler
+                  !allowDragMove || _panCameraMode || widget.isCalibratingRuler
                       ? null
                       : (details) => _handlePanUpdate(details.localPosition),
               onPanEnd:
-                  _panCameraMode || widget.isCalibratingRuler
+                  !allowDragMove || _panCameraMode || widget.isCalibratingRuler
                       ? null
                       : (_) => _clearDrag(),
               onPanCancel: _clearDrag,
@@ -133,6 +183,8 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
                   referenceContentType: widget.referenceContentType,
                   pdfSheetSizePx: widget.pdfSheetSizePx,
                   selectedBlockId: widget.selectedBlockId,
+                  selectedPosicaoId: widget.selectedPosicaoId,
+                  layerVisibility: widget.layerVisibility,
                   isCalibratingRuler: widget.isCalibratingRuler,
                   rulerPointA: widget.rulerPointA,
                   rulerPointB: widget.rulerPointB,
@@ -157,22 +209,26 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _panCameraMode ? 'Modo: Camera' : 'Modo: Mover (0,25 m)',
+                    !allowDragMove
+                        ? 'Modo: Selecao (toque)'
+                        : (_panCameraMode ? 'Modo: Camera' : 'Modo: Mover (0,25 m)'),
                     style: WayfinderTypography.telemetry(fontSize: 11),
                   ),
-                  const SizedBox(width: 6),
-                  TextButton(
-                    key: const Key('canvas-pan-mode-toggle'),
-                    onPressed: () {
-                      setState(() {
-                        _panCameraMode = !_panCameraMode;
-                        _clearDrag();
-                      });
-                    },
-                    child: Text(
-                      _panCameraMode ? 'Editar Blocos' : 'Mover Camera',
+                  if (allowDragMove) ...[
+                    const SizedBox(width: 6),
+                    TextButton(
+                      key: const Key('canvas-pan-mode-toggle'),
+                      onPressed: () {
+                        setState(() {
+                          _panCameraMode = !_panCameraMode;
+                          _clearDrag();
+                        });
+                      },
+                      child: Text(
+                        _panCameraMode ? 'Editar Blocos' : 'Mover Camera',
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -216,9 +272,11 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
   PlantaBlock? _hitTestBlock(Offset localPosition) {
     final MetricPoint metric = _toMetricPoint(localPosition);
     // Ordem espelha camadas visuais de pintura (topo -> base).
-    for (final block in widget.document.blocks.reversed.whereType<AnchorBlock>()) {
-      if (MetricPoint(block.x, block.y).distanceTo(metric) <= 0.6) {
-        return block;
+    if (widget.layerVisibility.showAnchors) {
+      for (final block in widget.document.blocks.reversed.whereType<AnchorBlock>()) {
+        if (MetricPoint(block.x, block.y).distanceTo(metric) <= 0.6) {
+          return block;
+        }
       }
     }
     for (final block in widget.document.blocks.reversed.whereType<OpeningBlock>()) {
@@ -226,9 +284,11 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
         return block;
       }
     }
-    for (final block in widget.document.blocks.reversed.whereType<GondolaRunBlock>()) {
-      if (PlantaEngine.footprintOf(block).containsPoint(metric, epsilon: 0.25)) {
-        return block;
+    if (widget.layerVisibility.showGondolas) {
+      for (final block in widget.document.blocks.reversed.whereType<GondolaRunBlock>()) {
+        if (PlantaEngine.footprintOf(block).containsPoint(metric, epsilon: 0.25)) {
+          return block;
+        }
       }
     }
     for (final block in widget.document.blocks.reversed.whereType<FixtureBlock>()) {
@@ -249,6 +309,18 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
     return null;
   }
 
+  GeneratedPosicao? _hitTestPosicao(Offset localPosition) {
+    if (!widget.layerVisibility.showPosicoes) return null;
+    final MetricPoint metric = _toMetricPoint(localPosition);
+    for (final pos in widget.posicoes) {
+      if (pos.ponto.distanceTo(metric) <= 0.45 ||
+          pos.parada.distanceTo(metric) <= 0.45) {
+        return pos;
+      }
+    }
+    return null;
+  }
+
   static (double x, double y) _originOfBlock(PlantaBlock block) {
     return switch (block) {
       final WalkableBoundaryBlock b => (b.x, b.y),
@@ -261,6 +333,7 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
   }
 
   AnchorSuggestion? _hitTestSuggestion(Offset localPosition) {
+    if (!widget.layerVisibility.showSuggestions) return null;
     final MetricPoint metric = _toMetricPoint(localPosition);
     for (final suggestion in widget.anchorSuggestions) {
       if (MetricPoint(suggestion.x, suggestion.y).distanceTo(metric) <= 0.6) {
@@ -281,7 +354,23 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
     }
 
     final hit = _hitTestBlock(localPosition);
-    if (hit is! SectionBlock && hit is! WalkableBoundaryBlock && hit != null) {
+    if (hit is AnchorBlock || hit is OpeningBlock || hit is FixtureBlock) {
+      widget.onSelectPosicao?.call(null);
+      widget.onSelectBlock(hit!.id);
+      return;
+    }
+
+    if (widget.onSelectPosicao != null) {
+      final pos = _hitTestPosicao(localPosition);
+      if (pos != null) {
+        widget.onSelectBlock(null);
+        widget.onSelectPosicao!(pos);
+        return;
+      }
+    }
+
+    if (hit is GondolaRunBlock) {
+      widget.onSelectPosicao?.call(null);
       widget.onSelectBlock(hit.id);
       return;
     }
@@ -292,6 +381,7 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
       return;
     }
 
+    widget.onSelectPosicao?.call(null);
     widget.onSelectBlock(hit?.id);
   }
 
@@ -369,6 +459,8 @@ class PlantaCanvasPainter extends CustomPainter {
     required this.referenceContentType,
     required this.pdfSheetSizePx,
     required this.selectedBlockId,
+    required this.selectedPosicaoId,
+    required this.layerVisibility,
     required this.isCalibratingRuler,
     required this.rulerPointA,
     required this.rulerPointB,
@@ -386,6 +478,8 @@ class PlantaCanvasPainter extends CustomPainter {
   final String? referenceContentType;
   final Size? pdfSheetSizePx;
   final String? selectedBlockId;
+  final String? selectedPosicaoId;
+  final PlantaLayerVisibility layerVisibility;
   final bool isCalibratingRuler;
   final MetricPoint? rulerPointA;
   final MetricPoint? rulerPointB;
@@ -483,53 +577,71 @@ class PlantaCanvasPainter extends CustomPainter {
       );
     }
 
-    for (final block in document.blocks.whereType<GondolaRunBlock>()) {
-      final Rect rect = _rectToCanvas(PlantaEngine.footprintOf(block));
-      final bool hasError = errorBlockIds.contains(block.id);
-      final bool hasWarn = warningBlockIds.contains(block.id);
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..color = hasError
-              ? WayfinderTokens.statusErrorTint
-              : (hasWarn
-                    ? WayfinderTokens.statusWarnTint
-                    : WayfinderTokens.ink800),
-      );
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..color = hasError
-              ? WayfinderTokens.statusError
-              : (hasWarn
-                    ? WayfinderTokens.statusWarnAccent
-                    : (block.id == selectedBlockId
-                          ? WayfinderTokens.signalVolt
-                          : WayfinderTokens.ink950))
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = (hasError || hasWarn || block.id == selectedBlockId)
-              ? 2.5
-              : 1.5,
-      );
-      _drawLabel(
-        canvas,
-        block.corredor,
-        rect.center - const Offset(12, 7),
-        color: hasError || hasWarn
-            ? WayfinderTokens.ink950
-            : WayfinderTokens.paper0,
-      );
+    if (layerVisibility.showGondolas) {
+      for (final block in document.blocks.whereType<GondolaRunBlock>()) {
+        final Rect rect = _rectToCanvas(PlantaEngine.footprintOf(block));
+        final bool hasError = errorBlockIds.contains(block.id);
+        final bool hasWarn = warningBlockIds.contains(block.id);
+        canvas.drawRect(
+          rect,
+          Paint()
+            ..color = hasError
+                ? WayfinderTokens.statusErrorTint
+                : (hasWarn
+                      ? WayfinderTokens.statusWarnTint
+                      : WayfinderTokens.ink800),
+        );
+        canvas.drawRect(
+          rect,
+          Paint()
+            ..color = hasError
+                ? WayfinderTokens.statusError
+                : (hasWarn
+                      ? WayfinderTokens.statusWarnAccent
+                      : (block.id == selectedBlockId
+                            ? WayfinderTokens.signalVolt
+                            : WayfinderTokens.ink950))
+            ..style = PaintingStyle.stroke
+            ..strokeWidth =
+                (hasError || hasWarn || block.id == selectedBlockId) ? 2.5 : 1.5,
+        );
+        _drawLabel(
+          canvas,
+          block.corredor,
+          rect.center - const Offset(12, 7),
+          color: hasError || hasWarn
+              ? WayfinderTokens.ink950
+              : WayfinderTokens.paper0,
+        );
+      }
     }
 
-    for (final pos in posicoes) {
-      final Offset ponto = _toCanvas(pos.ponto.x, pos.ponto.y);
-      final Offset parada = _toCanvas(pos.parada.x, pos.parada.y);
-      canvas.drawCircle(ponto, 3.0, Paint()..color = WayfinderTokens.signalVolt);
-      canvas.drawCircle(
-        parada,
-        2.5,
-        Paint()..color = WayfinderTokens.transitCobalt,
-      );
+    if (layerVisibility.showPosicoes) {
+      for (final pos in posicoes) {
+        final Offset ponto = _toCanvas(pos.ponto.x, pos.ponto.y);
+        final Offset parada = _toCanvas(pos.parada.x, pos.parada.y);
+        final bool selectedPos = pos.id == selectedPosicaoId;
+        canvas.drawCircle(
+          ponto,
+          selectedPos ? 6.5 : 3.0,
+          Paint()..color = WayfinderTokens.signalVolt,
+        );
+        if (selectedPos) {
+          canvas.drawCircle(
+            ponto,
+            6.5,
+            Paint()
+              ..color = WayfinderTokens.ink950
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.0,
+          );
+        }
+        canvas.drawCircle(
+          parada,
+          2.5,
+          Paint()..color = WayfinderTokens.transitCobalt,
+        );
+      }
     }
 
     for (final block in document.blocks.whereType<OpeningBlock>()) {
@@ -546,29 +658,33 @@ class PlantaCanvasPainter extends CustomPainter {
       );
     }
 
-    for (final suggestion in anchorSuggestions) {
-      _drawAnchorSuggestion(canvas, _toCanvas(suggestion.x, suggestion.y));
+    if (layerVisibility.showSuggestions) {
+      for (final suggestion in anchorSuggestions) {
+        _drawAnchorSuggestion(canvas, _toCanvas(suggestion.x, suggestion.y));
+      }
     }
 
-    for (final block in document.blocks.whereType<AnchorBlock>()) {
-      final Offset center = _toCanvas(block.x, block.y);
-      final bool hasError = errorBlockIds.contains(block.id);
-      final Color fill = hasError
-          ? WayfinderTokens.statusError
-          : (block.ativa
-                ? WayfinderTokens.anchorSky
-                : WayfinderTokens.ink400);
-      canvas.drawCircle(center, 7, Paint()..color = fill);
-      canvas.drawCircle(
-        center,
-        7,
-        Paint()
-          ..color = block.id == selectedBlockId
-              ? WayfinderTokens.signalVolt
-              : WayfinderTokens.ink950
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
-      );
+    if (layerVisibility.showAnchors) {
+      for (final block in document.blocks.whereType<AnchorBlock>()) {
+        final Offset center = _toCanvas(block.x, block.y);
+        final bool hasError = errorBlockIds.contains(block.id);
+        final Color fill = hasError
+            ? WayfinderTokens.statusError
+            : (block.ativa
+                  ? WayfinderTokens.anchorSky
+                  : WayfinderTokens.ink400);
+        canvas.drawCircle(center, 7, Paint()..color = fill);
+        canvas.drawCircle(
+          center,
+          7,
+          Paint()
+            ..color = block.id == selectedBlockId
+                ? WayfinderTokens.signalVolt
+                : WayfinderTokens.ink950
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
+      }
     }
 
     for (final warn in validation.warnings) {
@@ -817,6 +933,8 @@ class PlantaCanvasPainter extends CustomPainter {
         oldDelegate.referenceContentType != referenceContentType ||
         oldDelegate.pdfSheetSizePx != pdfSheetSizePx ||
         oldDelegate.selectedBlockId != selectedBlockId ||
+        oldDelegate.selectedPosicaoId != selectedPosicaoId ||
+        oldDelegate.layerVisibility != layerVisibility ||
         oldDelegate.isCalibratingRuler != isCalibratingRuler ||
         oldDelegate.rulerPointA != rulerPointA ||
         oldDelegate.rulerPointB != rulerPointB ||

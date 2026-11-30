@@ -420,58 +420,29 @@ class PlantaEditorController extends ChangeNotifier {
     final ay = entrance != null ? entrance.y + 1.5 : 1.5;
     return AnchorBlock(
       id: 'anc-$seq',
-      codigo: _nextAnchorCode(),
+      codigo: PlantaEngine.nextAnchorCode(
+        _document,
+        retiredCodes: _retiredAnchorCodes.toSet(),
+      ),
       x: ax,
       y: ay,
       rotation: 0,
       ativa: true,
-      tagId: _nextAnchorTagId(),
+      tagId: PlantaEngine.nextAnchorTagId(_document),
     );
-  }
-
-  String _nextAnchorCode() {
-    final used = <String>{
-      ..._retiredAnchorCodes,
-      for (final b in _document.blocks.whereType<AnchorBlock>()) b.codigo,
-    };
-    int idx = 1;
-    while (used.contains('ANC-${idx.toString().padLeft(2, '0')}')) {
-      idx++;
-    }
-    return 'ANC-${idx.toString().padLeft(2, '0')}';
-  }
-
-  int _nextAnchorTagId() {
-    final used = <int>{
-      for (final b in _document.blocks.whereType<AnchorBlock>())
-        if (b.tagId != null) b.tagId!,
-    };
-    int tagId = 1;
-    while (used.contains(tagId)) {
-      tagId++;
-    }
-    return tagId;
   }
 
   void acceptAnchorSuggestion(AnchorSuggestion suggestion) {
-    final seq = _nextBlockSequence();
-    final block = AnchorBlock(
-      id: 'anc-$seq',
-      codigo: _nextAnchorCode(),
-      x: suggestion.x,
-      y: suggestion.y,
-      rotation: suggestion.rotation,
-      ativa: true,
-      tamanhoCm: 14.0,
-      familia: AnchorFamily.tagStandard41h12,
-      tagId: _nextAnchorTagId(),
+    final snapped = PlantaEngine.createAnchorFromSuggestion(
+      _document,
+      suggestion,
+      retiredCodes: _retiredAnchorCodes.toSet(),
     );
-    final snapped = PlantaEngine.snapBlock(block);
     _document = _document.copyWith(blocks: [..._document.blocks, snapped]);
     _selectedBlockId = snapped.id;
     _isDirty = true;
     _errorMessage = null;
-    _statusMessage = 'Ancora ${(snapped as AnchorBlock).codigo} adicionada.';
+    _statusMessage = 'Ancora ${snapped.codigo} adicionada.';
     _recomputeDerived();
     _safeNotifyListeners();
   }
@@ -558,36 +529,14 @@ class PlantaEditorController extends ChangeNotifier {
     }
     if (target == null) return;
 
-    final PlantaBlock moved = switch (target) {
-      final WalkableBoundaryBlock b => b.copyWith(x: newX, y: newY),
-      final OpeningBlock b => b.copyWith(x: newX, y: newY),
-      final GondolaRunBlock b => b.copyWith(x: newX, y: newY),
-      final FixtureBlock b => b.copyWith(x: newX, y: newY),
-      final SectionBlock b => b.copyWith(x: newX, y: newY),
-      final AnchorBlock b => b.copyWith(x: newX, y: newY),
-    };
-    updateBlock(moved);
+    updateBlock(PlantaEngine.moveBlockTo(target, newX, newY));
   }
 
   void rotateSelectedBlock90() {
     final target = selectedBlock;
     if (target == null) return;
 
-    final PlantaBlock? rotated = switch (target) {
-      final OpeningBlock b => b.copyWith(
-          rotation: PlantaEngine.normalizeOrthogonalAngle(b.rotation + 90),
-        ),
-      final GondolaRunBlock b => b.copyWith(
-          rotation: PlantaEngine.normalizeOrthogonalAngle(b.rotation + 90),
-        ),
-      final FixtureBlock b => b.copyWith(
-          rotation: PlantaEngine.normalizeOrthogonalAngle(b.rotation + 90),
-        ),
-      final AnchorBlock b => b.copyWith(
-          rotation: PlantaEngine.normalizeOrthogonalAngle(b.rotation + 90),
-        ),
-      WalkableBoundaryBlock() || SectionBlock() => null,
-    };
+    final rotated = PlantaEngine.rotateBlock90(target);
     if (rotated == null) return;
 
     updateBlock(rotated);

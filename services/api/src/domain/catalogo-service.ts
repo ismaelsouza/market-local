@@ -7,6 +7,13 @@ import {
 } from "../infra/database.js";
 import type { ObjectStorage } from "../infra/object-storage.js";
 import { err, ok, type Result } from "../types/result.js";
+import {
+  buildProdutoSearchCondition,
+  EAN_REGEX,
+  loadEansByProdutoIds,
+  normalizeOptionalText,
+  type CsvValidationError,
+} from "./catalogo-shared.js";
 import { parseCsvDocument } from "./csv-parser.js";
 import type { AuthenticatedPrincipal } from "./roles.js";
 
@@ -18,18 +25,12 @@ const ALLOWED_FOTO_TYPES = new Set([
   "image/png",
   "image/webp",
 ]);
-const EAN_REGEX = /^\d{8,14}$/;
-
-export interface CsvValidationErrorItem {
-  readonly line: number;
-  readonly reason: string;
-}
 
 export interface CatalogoDomainError {
   readonly statusCode: 400 | 403 | 404 | 409 | 413 | 422;
   readonly message: string;
   readonly code?: string;
-  readonly errors?: CsvValidationErrorItem[];
+  readonly errors?: CsvValidationError[];
 }
 
 export interface ProdutoRecord {
@@ -80,7 +81,7 @@ export interface CsvPreviewResult {
   readonly total_rows: number;
   readonly valid_count: number;
   readonly error_count: number;
-  readonly errors: CsvValidationErrorItem[];
+  readonly errors: CsvValidationError[];
   readonly preview_rows: CsvPreviewRow[];
 }
 
@@ -116,11 +117,6 @@ interface ProdutoSqlRow {
   disponivel: boolean;
   created_at: Date;
   updated_at: Date;
-}
-
-interface EanSqlRow {
-  produto_id: string;
-  ean: string;
 }
 
 function isPgUniqueViolation(error: unknown): boolean {
@@ -176,12 +172,6 @@ function normalizeSinonimos(raw: readonly string[]): string[] {
   return result;
 }
 
-function normalizeOptionalText(value: string | null | undefined): string | null {
-  if (value === null || value === undefined) return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
 function mapProdutoRow(
   row: ProdutoSqlRow,
   eans: string[],
@@ -228,19 +218,7 @@ export class CatalogoService {
                     p.foto_url, p.miniatura_url, p.disponivel, p.created_at, p.updated_at
                FROM produtos p
               WHERE p.rede_id = $1
-                AND (
-                  p.codigo_interno ILIKE $2
-                  OR p.nome ILIKE $2
-                  OR COALESCE(p.marca, '') ILIKE $2
-                  OR COALESCE(p.categoria, '') ILIKE $2
-                  OR array_to_string(p.sinonimos, ' ') ILIKE $2
-                  OR EXISTS (
-                    SELECT 1 FROM produto_eans pe
-                     WHERE pe.produto_id = p.id
-                       AND pe.rede_id = $1
-                       AND pe.ean ILIKE $2
-                  )
-                )
+                AND ${buildProdutoSearchCondition(1, 2)}
               ORDER BY p.nome ASC, p.codigo_interno ASC`,
             [redeId, `%${search}%`],
           )
@@ -259,7 +237,7 @@ export class CatalogoService {
     }
 
     const produtoIds = rowsResult.rows.map((r) => r.id);
-    const eansMap = await this.loadEansByProdutoIds(
+    const eansMap = await loadEansByProdutoIds(
       this.database,
       redeId,
       produtoIds,
@@ -596,7 +574,7 @@ export class CatalogoService {
 
     const multiItemSeparator = doc.delimiter === ";" ? "|" : /[|;]/;
     const seenCodes = new Set<string>();
-    const errors: CsvValidationErrorItem[] = [];
+    const errors: CsvValidationError[] = [];
     const previewRows: CsvPreviewRow[] = [];
 
     const readCell = (values: string[], col: string): string => {
@@ -779,31 +757,8 @@ export class CatalogoService {
     const row = res.rows[0];
     if (!row) return null;
 
-    const eansMap = await this.loadEansByProdutoIds(executor, redeId, [row.id]);
+    const eansMap = await loadEansByProdutoIds(executor, redeId, [row.id]);
     return mapProdutoRow(row, eansMap.get(row.id) ?? []);
-  }
-
-  private async loadEansByProdutoIds(
-    executor: SqlExecutor,
-    redeId: string,
-    produtoIds: string[],
-  ): Promise<Map<string, string[]>> {
-    const map = new Map<string, string[]>();
-    if (produtoIds.length === 0) return map;
-
-    const res = await executor.query<EanSqlRow>(
-      `SELECT produto_id, ean
-         FROM produto_eans
-        WHERE rede_id = $1 AND produto_id = ANY($2::uuid[])
-        ORDER BY ean ASC`,
-      [redeId, produtoIds],
-    );
-    for (const row of res.rows) {
-      const list = map.get(row.produto_id) ?? [];
-      list.push(row.ean);
-      map.set(row.produto_id, list);
-    }
-    return map;
   }
 
   private async replaceEans(

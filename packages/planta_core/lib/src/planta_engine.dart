@@ -608,4 +608,104 @@ class PlantaEngine {
       }
     }
   }
+
+  /// Move um bloco para `(newX, newY)` aplicando snapping na grade de `0,25 m`.
+  static PlantaBlock moveBlockTo(PlantaBlock block, double newX, double newY) {
+    final moved = switch (block) {
+      final WalkableBoundaryBlock b => b.copyWith(x: newX, y: newY),
+      final OpeningBlock b => b.copyWith(x: newX, y: newY),
+      final GondolaRunBlock b => b.copyWith(x: newX, y: newY),
+      final FixtureBlock b => b.copyWith(x: newX, y: newY),
+      final SectionBlock b => b.copyWith(x: newX, y: newY),
+      final AnchorBlock b => b.copyWith(x: newX, y: newY),
+    };
+    return snapBlock(moved);
+  }
+
+  /// Desloca um bloco por `(dx, dy)` aplicando snapping na grade de `0,25 m`.
+  static PlantaBlock moveBlockBy(PlantaBlock block, double dx, double dy) {
+    final moved = switch (block) {
+      final WalkableBoundaryBlock b => b.copyWith(x: b.x + dx, y: b.y + dy),
+      final OpeningBlock b => b.copyWith(x: b.x + dx, y: b.y + dy),
+      final GondolaRunBlock b => b.copyWith(x: b.x + dx, y: b.y + dy),
+      final FixtureBlock b => b.copyWith(x: b.x + dx, y: b.y + dy),
+      final SectionBlock b => b.copyWith(x: b.x + dx, y: b.y + dy),
+      final AnchorBlock b => b.copyWith(x: b.x + dx, y: b.y + dy),
+    };
+    return snapBlock(moved);
+  }
+
+  /// Rotaciona o bloco em +90 graus (ou retorna `null` para blocos sem rotacao).
+  static PlantaBlock? rotateBlock90(PlantaBlock block) {
+    final rotated = switch (block) {
+      final OpeningBlock b => b.copyWith(
+          rotation: normalizeOrthogonalAngle(b.rotation + 90),
+        ),
+      final GondolaRunBlock b => b.copyWith(
+          rotation: normalizeOrthogonalAngle(b.rotation + 90),
+        ),
+      final FixtureBlock b => b.copyWith(
+          rotation: normalizeOrthogonalAngle(b.rotation + 90),
+        ),
+      final AnchorBlock b => b.copyWith(
+          rotation: normalizeOrthogonalAngle(b.rotation + 90),
+        ),
+      WalkableBoundaryBlock() || SectionBlock() => null,
+    };
+    return rotated != null ? snapBlock(rotated) : null;
+  }
+
+  /// Gera o proximo codigo sequencial `ANC-XX` evitando codigos ativos e aposentados.
+  static String nextAnchorCode(
+    PlantaDocument document, {
+    Set<String> retiredCodes = const {},
+  }) {
+    final used = <String>{
+      ...retiredCodes,
+      for (final b in document.blocks.whereType<AnchorBlock>()) b.codigo,
+    };
+    int idx = 1;
+    while (used.contains('ANC-${idx.toString().padLeft(2, '0')}')) {
+      idx++;
+    }
+    return 'ANC-${idx.toString().padLeft(2, '0')}';
+  }
+
+  /// Gera o proximo `tag_id` inteiro positivo livre para AprilTag na Planta.
+  static int nextAnchorTagId(PlantaDocument document) {
+    final used = <int>{
+      for (final b in document.blocks.whereType<AnchorBlock>())
+        if (b.tagId != null) b.tagId!,
+    };
+    int tagId = 1;
+    while (used.contains(tagId)) {
+      tagId++;
+    }
+    return tagId;
+  }
+
+  /// Materializa uma `AnchorSuggestion` como `AnchorBlock` valido e snappado.
+  static AnchorBlock createAnchorFromSuggestion(
+    PlantaDocument document,
+    AnchorSuggestion suggestion, {
+    Set<String> retiredCodes = const {},
+  }) {
+    int seq = document.blocks.length + 1;
+    final existingIds = document.blocks.map((b) => b.id).toSet();
+    while (existingIds.contains('anc-$seq')) {
+      seq++;
+    }
+    final created = AnchorBlock(
+      id: 'anc-$seq',
+      codigo: nextAnchorCode(document, retiredCodes: retiredCodes),
+      x: suggestion.x,
+      y: suggestion.y,
+      rotation: suggestion.rotation,
+      ativa: true,
+      tamanhoCm: 14.0,
+      familia: AnchorFamily.tagStandard41h12,
+      tagId: nextAnchorTagId(document),
+    );
+    return snapBlock(created) as AnchorBlock;
+  }
 }

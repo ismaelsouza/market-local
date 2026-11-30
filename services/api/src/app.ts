@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { AuthService } from "./auth/auth-service.js";
 import type { JwtConfig } from "./auth/tokens.js";
 import { AdminService } from "./domain/admin-service.js";
+import { AlocacoesService } from "./domain/alocacoes-service.js";
 import { CatalogoService } from "./domain/catalogo-service.js";
 import { PlantaService } from "./domain/planta-service.js";
 import { registerCors } from "./http/cors.js";
@@ -11,6 +12,7 @@ import type { DatabaseClient } from "./infra/database.js";
 import type { ObjectStorage } from "./infra/object-storage.js";
 import { stdoutJsonLogSink, type LogSink } from "./observability/logger.js";
 import { registerAdminRoutes } from "./routes/admin-routes.js";
+import { registerAlocacoesRoutes } from "./routes/alocacoes-routes.js";
 import {
   createAuthHandler,
   registerAuthRoutes,
@@ -131,12 +133,14 @@ export function buildApp(deps: AppDependencies): FastifyInstance {
     deps.database,
     deps.objectStorage,
   );
+  const alocacoesService = new AlocacoesService(deps.database);
   const withAuth = createAuthHandler(deps.jwt.secret, setTraceContext);
 
   registerAuthRoutes(app, authService, withAuth, setTraceContext);
   registerAdminRoutes(app, adminService, withAuth, setTraceContext);
   registerPlantaRoutes(app, plantaService, withAuth, setTraceContext);
   registerCatalogoRoutes(app, catalogoService, withAuth, setTraceContext);
+  registerAlocacoesRoutes(app, alocacoesService, withAuth, setTraceContext);
 
   return app;
 }

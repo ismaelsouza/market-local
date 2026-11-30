@@ -155,5 +155,62 @@ void main() {
         }
       }
     });
+
+    test('createAnchorFromSuggestion pula codigos aposentados e moveBlockBy/rotateBlock90 aplicam snap', () {
+      const doc = PlantaDocument(
+        schemaVersion: 1,
+        blocks: [
+          WalkableBoundaryBlock(
+            id: 'wb-1',
+            x: 0,
+            y: 0,
+            width: 12,
+            height: 12,
+          ),
+          AnchorBlock(
+            id: 'anc-1',
+            codigo: 'ANC-01',
+            x: 1,
+            y: 1,
+            rotation: 0,
+            ativa: true,
+            tagId: 1,
+          ),
+        ],
+      );
+      const suggestion = AnchorSuggestion(
+        id: 'sug-1',
+        x: 4.1,
+        y: 5.2,
+        rotation: 90,
+        reason: AnchorSuggestionReason.extremidade,
+        gondolaId: 'gond-1',
+      );
+
+      final anchor = PlantaEngine.createAnchorFromSuggestion(
+        doc,
+        suggestion,
+        retiredCodes: {'ANC-02'},
+      );
+      expect(anchor.codigo, 'ANC-03');
+      expect(anchor.tagId, 2);
+      expect(anchor.x, 4.0);
+      expect(anchor.y, 5.25);
+      expect(anchor.rotation, 90);
+      expect(anchor.tamanhoCm, 14.0);
+      expect(anchor.familia, AnchorFamily.tagStandard41h12);
+
+      final stepped = PlantaEngine.moveBlockBy(anchor, 0.25, -0.5) as AnchorBlock;
+      expect(stepped.x, 4.25);
+      expect(stepped.y, 4.75);
+
+      final rotated = PlantaEngine.rotateBlock90(stepped) as AnchorBlock;
+      expect(rotated.rotation, 180);
+
+      expect(
+        PlantaEngine.rotateBlock90(doc.blocks.first),
+        isNull,
+      );
+    });
   });
 }
