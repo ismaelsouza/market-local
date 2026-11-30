@@ -1,9 +1,7 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:planta_core/planta_core.dart';
-import 'package:wayfinder_app/alocacoes/alocacoes_models.dart';
 import 'package:wayfinder_app/offline/buyer_models.dart';
 import 'package:wayfinder_app/offline/buyer_sync_api_client.dart';
 import 'package:wayfinder_app/offline/store_local_repository.dart';

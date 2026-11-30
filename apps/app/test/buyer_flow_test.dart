@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:planta_core/planta_core.dart';
-import 'package:wayfinder_app/alocacoes/alocacoes_models.dart';
 import 'package:wayfinder_app/buyer/location_provider.dart';
 import 'package:wayfinder_app/design_system/widgets/posicao_signage_pill.dart';
 import 'package:wayfinder_app/design_system/widgets/rede_loja_badge.dart';
