@@ -7,6 +7,7 @@ import { AdminService } from "./domain/admin-service.js";
 import { AlocacoesService } from "./domain/alocacoes-service.js";
 import { CatalogoService } from "./domain/catalogo-service.js";
 import { PlantaService } from "./domain/planta-service.js";
+import { PublicStoreService } from "./domain/public-store-service.js";
 import { registerCors } from "./http/cors.js";
 import type { DatabaseClient } from "./infra/database.js";
 import type { ObjectStorage } from "./infra/object-storage.js";
@@ -19,6 +20,7 @@ import {
 } from "./routes/auth-routes.js";
 import { registerCatalogoRoutes } from "./routes/catalogo-routes.js";
 import { registerPlantaRoutes } from "./routes/planta-routes.js";
+import { registerPublicStoreRoutes } from "./routes/public-store-routes.js";
 
 export type AppDependencies = {
   database: DatabaseClient;
@@ -134,6 +136,10 @@ export function buildApp(deps: AppDependencies): FastifyInstance {
     deps.objectStorage,
   );
   const alocacoesService = new AlocacoesService(deps.database);
+  const publicStoreService = new PublicStoreService(
+    deps.database,
+    deps.objectStorage,
+  );
   const withAuth = createAuthHandler(deps.jwt.secret, setTraceContext);
 
   registerAuthRoutes(app, authService, withAuth, setTraceContext);
@@ -141,6 +147,7 @@ export function buildApp(deps: AppDependencies): FastifyInstance {
   registerPlantaRoutes(app, plantaService, withAuth, setTraceContext);
   registerCatalogoRoutes(app, catalogoService, withAuth, setTraceContext);
   registerAlocacoesRoutes(app, alocacoesService, withAuth, setTraceContext);
+  registerPublicStoreRoutes(app, publicStoreService, setTraceContext);
 
   return app;
 }
