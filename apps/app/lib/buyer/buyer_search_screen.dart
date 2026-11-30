@@ -78,6 +78,7 @@ class _BuyerSearchScreenState extends State<BuyerSearchScreen> {
 
   Future<void> _openSettingsDialog() async {
     final cachedCount = _controller.cachedStoresCount;
+    final pendingOutbox = _controller.pendingOutboxCount;
     await showDialog<void>(
       context: context,
       builder: (dialogContext) {
@@ -89,6 +90,11 @@ class _BuyerSearchScreenState extends State<BuyerSearchScreen> {
             children: [
               Text(
                 'Lojas armazenadas em cache local (LRU): $cachedCount / $maxLruCachedStores',
+                style: WayfinderTypography.body(fontSize: 14),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Fila offline pendente: $pendingOutbox evento(s)',
                 style: WayfinderTypography.body(fontSize: 14),
               ),
               const SizedBox(height: 8),
@@ -105,6 +111,34 @@ class _BuyerSearchScreenState extends State<BuyerSearchScreen> {
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text('Fechar'),
+            ),
+            OutlinedButton(
+              key: const Key('buyer-flush-outbox-btn'),
+              onPressed: () async {
+                try {
+                  final outcome = await _controller.flushPendingOutbox();
+                  if (!dialogContext.mounted) return;
+                  Navigator.of(dialogContext).pop();
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Fila sincronizada (${outcome.accepted + outcome.duplicates} enviados).',
+                      ),
+                    ),
+                  );
+                } catch (_) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Nao foi possivel sincronizar agora; tente com internet.',
+                      ),
+                    ),
+                  );
+                }
+              },
+              child: const Text('Sincronizar fila offline'),
             ),
             ElevatedButton(
               key: const Key('buyer-clear-cache-btn'),
@@ -128,6 +162,62 @@ class _BuyerSearchScreenState extends State<BuyerSearchScreen> {
           ],
         );
       },
+    );
+  }
+
+  Future<void> _openSectionGuidanceSheet(
+    BuyerProduto produto,
+    SectionFallbackMatch section,
+  ) async {
+    await _controller.recordSectionFallbackOpened(produto, section);
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (_) => SafeArea(
+        child: Padding(
+          key: const Key('buyer-section-guidance-sheet'),
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Secao ${section.sectionNome}',
+                style: WayfinderTypography.display(fontSize: 18),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: WayfinderTokens.statusWarnTint,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Posicao exata nao cadastrada para ${produto.nome}. Use esta secao como referencia na Loja.',
+                  style: WayfinderTypography.body(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: WayfinderTokens.statusWarn,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Centro aproximado da secao na Planta: (${section.center.x.toStringAsFixed(1)}m, ${section.center.y.toStringAsFixed(1)}m).',
+                style: WayfinderTypography.body(
+                  fontSize: 13,
+                  color: WayfinderTokens.ink600,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Entendi'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -266,9 +356,24 @@ class _BuyerSearchScreenState extends State<BuyerSearchScreen> {
                         separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (context, index) {
                           final prod = _controller.results[index];
+                          final sectionFallback =
+                              _controller.sectionFallbackFor(prod.id);
+                          final similarMapped =
+                              _controller.similarMappedFor(prod.id);
                           return _BuyerProductCard(
                             produto: prod,
                             loadThumbnail: () => _controller.loadThumbnail(prod),
+                            sectionFallback: sectionFallback,
+                            similarMapped: similarMapped,
+                            notified: _controller.isNotified(prod.id),
+                            onOpenSectionShortcut: sectionFallback == null
+                                ? null
+                                : () => _openSectionGuidanceSheet(
+                                      prod,
+                                      sectionFallback,
+                                    ),
+                            onNotifyStore: () =>
+                                _controller.notifyStoreToMap(prod),
                             onTap: () => _openProductDetail(prod),
                           );
                         },
@@ -286,11 +391,21 @@ class _BuyerProductCard extends StatelessWidget {
   const _BuyerProductCard({
     required this.produto,
     required this.loadThumbnail,
+    this.sectionFallback,
+    this.similarMapped = const [],
+    this.notified = false,
+    this.onOpenSectionShortcut,
+    this.onNotifyStore,
     required this.onTap,
   });
 
   final BuyerProduto produto;
   final Future<CachedMediaPayload?> Function() loadThumbnail;
+  final SectionFallbackMatch? sectionFallback;
+  final List<BuyerProduto> similarMapped;
+  final bool notified;
+  final VoidCallback? onOpenSectionShortcut;
+  final VoidCallback? onNotifyStore;
   final VoidCallback onTap;
 
   @override
@@ -343,7 +458,7 @@ class _BuyerProductCard extends StatelessWidget {
                     ),
                   ),
                 const SizedBox(height: 8),
-                if (produto.alocacoes.isEmpty)
+                if (produto.alocacoes.isEmpty) ...[
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
@@ -354,15 +469,76 @@ class _BuyerProductCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      'Disponivel nesta Loja, sem Posicao mapeada',
+                      sectionFallback != null
+                          ? 'Sem Posicao exata mapeada; guie-se pela secao.'
+                          : 'Disponivel nesta Loja, sem Posicao mapeada',
                       style: WayfinderTypography.body(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: WayfinderTokens.statusWarn,
                       ),
                     ),
-                  )
-                else
+                  ),
+                  const SizedBox(height: 8),
+                  if (sectionFallback != null)
+                    ElevatedButton.icon(
+                      key: Key('buyer-section-shortcut-${produto.id}'),
+                      onPressed: onOpenSectionShortcut,
+                      icon: const Icon(Icons.directions_walk, size: 18),
+                      label: Text(
+                        'Ir ate a secao ${sectionFallback!.sectionNome}',
+                      ),
+                    )
+                  else ...[
+                    if (similarMapped.isNotEmpty) ...[
+                      Text(
+                        'Produtos similares ja mapeados:',
+                        style: WayfinderTypography.body(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: WayfinderTokens.ink800,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      for (final sim in similarMapped) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                sim.nome,
+                                style: WayfinderTypography.body(
+                                  fontSize: 12,
+                                  color: WayfinderTokens.ink800,
+                                ),
+                              ),
+                              if (sim.alocacoes.isNotEmpty)
+                                PosicaoSignagePill(
+                                  corredorCode: sim.alocacoes.first.corredor,
+                                  detalhe: sim.alocacoes.first.detalhePlaca,
+                                  highlightVolt: false,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 4),
+                    ],
+                    ElevatedButton.icon(
+                      key: Key('buyer-notify-store-${produto.id}'),
+                      onPressed: notified ? null : onNotifyStore,
+                      icon: const Icon(Icons.notifications_active_outlined, size: 18),
+                      label: Text(
+                        notified
+                            ? 'Aviso enviado para a loja'
+                            : 'Avisar a loja para mapear',
+                      ),
+                    ),
+                  ],
+                ] else
                   Wrap(
                     spacing: 8,
                     runSpacing: 6,

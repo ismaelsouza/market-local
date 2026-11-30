@@ -10,7 +10,8 @@ class AlocacoesController extends ChangeNotifier {
     required this.loja,
     required this.apiClient,
     required this.sessionController,
-  });
+    String? initialProdutoId,
+  }) : _selectedProdutoId = initialProdutoId;
 
   final LojaSummary loja;
   final AlocacoesApiClient apiClient;

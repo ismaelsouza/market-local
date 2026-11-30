@@ -203,6 +203,28 @@ CREATE TABLE IF NOT EXISTS catalogo_versoes (
   publicada_em TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (loja_id, versao_catalogo)
 );
+
+CREATE TABLE IF NOT EXISTS outbox_eventos (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  loja_id UUID NOT NULL REFERENCES lojas(id) ON DELETE CASCADE,
+  rede_id UUID NOT NULL REFERENCES redes(id) ON DELETE CASCADE,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  tipo TEXT NOT NULL CHECK (tipo IN (
+    'avisar_loja_mapear',
+    'chegada_confirmada',
+    'busca_sem_alocacao',
+    'navegacao_iniciada',
+    'recalibracao_ou_perda_tracking'
+  )),
+  produto_id UUID NULL REFERENCES produtos(id) ON DELETE CASCADE,
+  termo_busca TEXT NULL,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_outbox_eventos_loja_tipo_produto
+  ON outbox_eventos (loja_id, tipo, produto_id);
 `;
 
 export async function runMigrations(executor: SqlExecutor): Promise<void> {

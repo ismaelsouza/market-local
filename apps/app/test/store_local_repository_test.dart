@@ -15,9 +15,12 @@ class _FakeBuyerSyncApiClient implements BuyerSyncApiClient {
   Duration manifestDelay = Duration.zero;
   Object? manifestError;
   Object? mediaError;
+  Object? outboxError;
   int plantaDownloads = 0;
   int catalogoDownloads = 0;
   int mediaDownloads = 0;
+  final List<List<OutboxEventRecord>> sentBatches = [];
+  final Set<String> ingestedKeys = {};
 
   @override
   Future<List<PublicStoreSummary>> listStores({
@@ -67,6 +70,34 @@ class _FakeBuyerSyncApiClient implements BuyerSyncApiClient {
       throw mediaError!;
     }
     return media[relativeOrAbsoluteUrl]!;
+  }
+
+  @override
+  Future<OutboxFlushOutcome> sendOutboxEvents({
+    required String lojaId,
+    required List<OutboxEventRecord> events,
+  }) async {
+    if (outboxError != null) {
+      throw outboxError!;
+    }
+    sentBatches.add(List.of(events));
+    var accepted = 0;
+    var duplicates = 0;
+    final processed = <String>[];
+    for (final e in events) {
+      if (ingestedKeys.add(e.idempotencyKey)) {
+        accepted++;
+      } else {
+        duplicates++;
+      }
+      processed.add(e.idempotencyKey);
+    }
+    return OutboxFlushOutcome(
+      accepted: accepted,
+      duplicates: duplicates,
+      rejected: 0,
+      processedKeys: processed,
+    );
   }
 }
 
@@ -374,5 +405,194 @@ void main() {
 
     await repo.clearAllCache();
     expect(await repo.listCachedStores(), isEmpty);
+  });
+
+  test('StoreLocalRepository enfileira outbox sem duplicar, envia em lote na reconexao e encontra secao e similares', () async {
+    final repo = StoreLocalRepository.inMemory();
+    addTearDown(repo.close);
+
+    final api = _FakeBuyerSyncApiClient();
+    final hash = 'sec_hash_1'.padRight(64, '0');
+    api.manifests['loja-sec'] = StoreManifest(
+      lojaId: 'loja-sec',
+      redeId: 'rede-1',
+      redeNome: 'Rede Horizonte',
+      redeSlug: 'rede-horizonte',
+      lojaCodigo: 'LJ-S1',
+      lojaNome: 'Loja Secao',
+      versaoPlanta: 1,
+      versaoCatalogo: 1,
+      hashPlanta: hash,
+      updatedAt: '2026-11-30T03:00:00.000Z',
+    );
+    api.plantas['loja-sec'] = PlantaSnapshotPayload(
+      lojaId: 'loja-sec',
+      redeId: 'rede-1',
+      versaoPlanta: 1,
+      hashPlanta: hash,
+      documento: const PlantaDocument(
+        schemaVersion: 1,
+        blocks: [
+          WalkableBoundaryBlock(id: 'wb-1', x: 0, y: 0, width: 14, height: 12),
+          SectionBlock(
+            id: 'sec-lat',
+            x: 8,
+            y: 2,
+            width: 4,
+            height: 6,
+            nome: 'Laticínios',
+          ),
+        ],
+      ),
+      posicoes: [],
+    );
+    api.catalogos['loja-sec'] = const CatalogoSnapshotPayload(
+      lojaId: 'loja-sec',
+      redeId: 'rede-1',
+      versaoCatalogo: 1,
+      versaoPlanta: 1,
+      produtos: [
+        BuyerProduto(
+          id: 'p-iog-sem-pos',
+          codigoInterno: 'IOG-1',
+          nome: 'Iogurte Grego Natural',
+          categoria: 'Laticinios',
+          alocacoes: [],
+        ),
+        BuyerProduto(
+          id: 'p-leite-mapeado',
+          codigoInterno: 'LEI-1',
+          nome: 'Leite Integral 1L',
+          categoria: 'Laticínios',
+          alocacoes: [
+            BuyerAlocacao(
+              id: 'al-1',
+              posicaoId: 'g1:esq:1',
+              posicaoCodigo: 'C04-E01',
+              corredor: 'C04',
+              lado: 'esquerda',
+              tipo: AlocacaoTipo.principal,
+            ),
+          ],
+        ),
+        BuyerProduto(
+          id: 'p-queijo-mapeado',
+          codigoInterno: 'QUE-1',
+          nome: 'Queijo Minas Frescal',
+          categoria: 'Laticínios',
+          alocacoes: [
+            BuyerAlocacao(
+              id: 'al-2',
+              posicaoId: 'g1:esq:2',
+              posicaoCodigo: 'C04-E02',
+              corredor: 'C04',
+              lado: 'esquerda',
+              tipo: AlocacaoTipo.principal,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    await repo.syncStore(lojaId: 'loja-sec', apiClient: api);
+
+    // 1. Correspondencia de secao tematica tolerante a acentos e similares mapeados
+    final sectionMatch = await repo.findMatchingSection(
+      lojaId: 'loja-sec',
+      categoria: 'Laticinios',
+    );
+    expect(sectionMatch?.sectionId, 'sec-lat');
+    expect(sectionMatch?.sectionNome, 'Laticínios');
+    expect(sectionMatch?.center.x, closeTo(10.0, 1e-6));
+    expect(sectionMatch?.center.y, closeTo(5.0, 1e-6));
+
+    final noSection = await repo.findMatchingSection(
+      lojaId: 'loja-sec',
+      categoria: 'Especiarias',
+    );
+    expect(noSection, isNull);
+
+    final similares = await repo.findSimilarMappedProdutos(
+      lojaId: 'loja-sec',
+      produto: const BuyerProduto(
+        id: 'p-iog-sem-pos',
+        codigoInterno: 'IOG-1',
+        nome: 'Iogurte Grego Natural',
+        categoria: 'Laticinios',
+      ),
+    );
+    expect(similares.map((p) => p.id), ['p-leite-mapeado', 'p-queijo-mapeado']);
+
+    // 2. Enfileiramento idempotente offline no SQLite
+    await repo.enqueueOutboxEvent(
+      OutboxEventRecord(
+        idempotencyKey: 'avisar:loja-sec:p-iog-sem-pos',
+        lojaId: 'loja-sec',
+        tipo: OutboxEventType.avisarLojaMapear,
+        produtoId: 'p-iog-sem-pos',
+        occurredAt: DateTime.utc(2026, 11, 30, 3, 1, 0),
+      ),
+    );
+    await repo.enqueueOutboxEvent(
+      OutboxEventRecord(
+        idempotencyKey: 'avisar:loja-sec:p-iog-sem-pos',
+        lojaId: 'loja-sec',
+        tipo: OutboxEventType.avisarLojaMapear,
+        produtoId: 'p-iog-sem-pos',
+        occurredAt: DateTime.utc(2026, 11, 30, 3, 2, 0),
+      ),
+    );
+    await repo.enqueueOutboxEvent(
+      OutboxEventRecord(
+        idempotencyKey: 'busca:loja-sec:p-iog-sem-pos',
+        lojaId: 'loja-sec',
+        tipo: OutboxEventType.buscaSemAlocacao,
+        produtoId: 'p-iog-sem-pos',
+        termoBusca: 'iogurte',
+        occurredAt: DateTime.utc(2026, 11, 30, 3, 2, 10),
+      ),
+    );
+
+    final pending = await repo.listPendingOutboxEvents(lojaId: 'loja-sec');
+    expect(pending, hasLength(2));
+
+    // Limpar cache de lojas NAO apaga fila outbox pendente
+    await repo.clearAllCache();
+    expect(
+      await repo.listPendingOutboxEvents(lojaId: 'loja-sec'),
+      hasLength(2),
+    );
+
+    // Falha de rede mantem fila intacta
+    api.outboxError = Exception('offline');
+    await expectLater(
+      repo.flushOutbox(apiClient: api, lojaId: 'loja-sec'),
+      throwsException,
+    );
+    expect(
+      await repo.listPendingOutboxEvents(lojaId: 'loja-sec'),
+      hasLength(2),
+    );
+
+    // Na reconexao, envia em lote e drena a fila local
+    api.outboxError = null;
+    final flushed = await repo.flushOutbox(apiClient: api, lojaId: 'loja-sec');
+    expect(flushed.accepted, 2);
+    expect(await repo.listPendingOutboxEvents(lojaId: 'loja-sec'), isEmpty);
+
+    // Reenvio da mesma chave mesmo apos drenagem ou com resposta de duplicata no servidor tambem drena
+    await repo.enqueueOutboxEvent(
+      OutboxEventRecord(
+        idempotencyKey: 'avisar:loja-sec:p-iog-sem-pos',
+        lojaId: 'loja-sec',
+        tipo: OutboxEventType.avisarLojaMapear,
+        produtoId: 'p-iog-sem-pos',
+        occurredAt: DateTime.utc(2026, 11, 30, 3, 3, 0),
+      ),
+    );
+    final dupFlushed = await repo.flushOutbox(apiClient: api, lojaId: 'loja-sec');
+    expect(dupFlushed.accepted, 0);
+    expect(dupFlushed.duplicates, 1);
+    expect(await repo.listPendingOutboxEvents(lojaId: 'loja-sec'), isEmpty);
   });
 }

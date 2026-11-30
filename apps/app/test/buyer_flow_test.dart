@@ -205,6 +205,22 @@ class _BuyerFlowApiStub implements BuyerSyncApiClient {
     }
     return (bytes: _valid1x1Png, contentType: 'image/png');
   }
+
+  @override
+  Future<OutboxFlushOutcome> sendOutboxEvents({
+    required String lojaId,
+    required List<OutboxEventRecord> events,
+  }) async {
+    if (offline) {
+      throw Exception('Sem conexao');
+    }
+    return OutboxFlushOutcome(
+      accepted: events.length,
+      duplicates: 0,
+      rejected: 0,
+      processedKeys: [for (final e in events) e.idempotencyKey],
+    );
+  }
 }
 
 void main() {

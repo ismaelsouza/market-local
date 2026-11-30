@@ -20,6 +20,7 @@ class AlocacoesLojaScreen extends StatefulWidget {
     required this.sessionController,
     this.acceptedFilePicker,
     this.fileDownloader,
+    this.initialProdutoId,
   });
 
   final LojaSummary loja;
@@ -27,6 +28,7 @@ class AlocacoesLojaScreen extends StatefulWidget {
   final AdminSessionController sessionController;
   final AcceptedFilePicker? acceptedFilePicker;
   final FileDownloader? fileDownloader;
+  final String? initialProdutoId;
 
   @override
   State<AlocacoesLojaScreen> createState() => _AlocacoesLojaScreenState();
@@ -48,6 +50,7 @@ class _AlocacoesLojaScreenState extends State<AlocacoesLojaScreen> {
       loja: widget.loja,
       apiClient: widget.apiClient,
       sessionController: widget.sessionController,
+      initialProdutoId: widget.initialProdutoId,
     );
     _controller.addListener(_syncDefaults);
     _controller.loadWorkspace();

@@ -7,6 +7,8 @@ import '../campo/barcode_scanner.dart';
 import '../campo/modo_campo_screen.dart';
 import '../catalogo/catalogo_api_client.dart';
 import '../catalogo/catalogo_produtos_screen.dart';
+import '../demandas/demandas_api_client.dart';
+import '../demandas/demandas_loja_screen.dart';
 import '../planta_editor/file_downloader.dart';
 import '../planta_editor/planta_api_client.dart';
 import '../planta_editor/planta_editor_screen.dart';
@@ -21,6 +23,7 @@ class AdminPanelScreen extends StatefulWidget {
     this.plantaApiClient,
     this.catalogoApiClient,
     this.alocacoesApiClient,
+    this.demandasApiClient,
     this.referenceFilePicker,
     this.acceptedFilePicker,
     this.fileDownloader,
@@ -31,6 +34,7 @@ class AdminPanelScreen extends StatefulWidget {
   final PlantaApiClient? plantaApiClient;
   final CatalogoApiClient? catalogoApiClient;
   final AlocacoesApiClient? alocacoesApiClient;
+  final DemandasApiClient? demandasApiClient;
   final ReferenceFilePicker? referenceFilePicker;
   final AcceptedFilePicker? acceptedFilePicker;
   final FileDownloader? fileDownloader;
@@ -798,6 +802,32 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           );
                         },
                         child: const Text('Alocacoes e CSV'),
+                      ),
+                      OutlinedButton(
+                        key: Key('open-demandas-${loja.id}'),
+                        onPressed: () {
+                          const apiBase = String.fromEnvironment(
+                            'API_BASE_URL',
+                            defaultValue: 'http://127.0.0.1:3333',
+                          );
+                          final demClient = widget.demandasApiClient ??
+                              HttpDemandasApiClient(baseUrl: apiBase);
+                          final alocClient = widget.alocacoesApiClient ??
+                              HttpAlocacoesApiClient(baseUrl: apiBase);
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => DemandasLojaScreen(
+                                loja: loja,
+                                demandasApiClient: demClient,
+                                alocacoesApiClient: alocClient,
+                                sessionController: widget.controller,
+                                acceptedFilePicker: widget.acceptedFilePicker,
+                                fileDownloader: widget.fileDownloader,
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text('Demandas sem localizacao'),
                       ),
                       ElevatedButton(
                         key: Key('open-modo-campo-${loja.id}'),

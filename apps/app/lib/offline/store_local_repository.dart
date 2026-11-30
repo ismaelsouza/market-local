@@ -43,6 +43,9 @@ abstract interface class _LocalStorageDriver {
     required Uint8List bytes,
     required int nowMs,
   });
+  Future<void> enqueueOutboxEvent(OutboxEventRecord event);
+  Future<List<OutboxEventRecord>> listPendingOutboxEvents({String? lojaId});
+  Future<void> deleteOutboxKeys(List<String> idempotencyKeys);
   Future<void> clearAllCache();
   Future<void> close();
 }
@@ -462,6 +465,78 @@ class _DriftStorageDriver implements _LocalStorageDriver {
   }
 
   @override
+  Future<void> enqueueOutboxEvent(OutboxEventRecord event) async {
+    await _db.customInsert(
+      '''
+      INSERT INTO outbox_events (
+        idempotency_key, loja_id, tipo, produto_id, termo_busca, payload_json, occurred_at
+      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+      ON CONFLICT (idempotency_key) DO NOTHING
+      ''',
+      variables: [
+        Variable<String>(event.idempotencyKey),
+        Variable<String>(event.lojaId),
+        Variable<String>(event.tipo.wireName),
+        Variable<String>(event.produtoId),
+        Variable<String>(event.termoBusca),
+        Variable<String>(jsonEncode(event.payload)),
+        Variable<String>(event.occurredAt.toUtc().toIso8601String()),
+      ],
+    );
+  }
+
+  @override
+  Future<List<OutboxEventRecord>> listPendingOutboxEvents({
+    String? lojaId,
+  }) async {
+    final rows = lojaId != null
+        ? await _db.customSelect(
+            '''
+            SELECT idempotency_key, loja_id, tipo, produto_id, termo_busca, payload_json, occurred_at
+              FROM outbox_events
+             WHERE loja_id = ?1
+             ORDER BY occurred_at ASC, rowid ASC
+            ''',
+            variables: [Variable<String>(lojaId)],
+          ).get()
+        : await _db.customSelect(
+            '''
+            SELECT idempotency_key, loja_id, tipo, produto_id, termo_busca, payload_json, occurred_at
+              FROM outbox_events
+             ORDER BY occurred_at ASC, rowid ASC
+            ''',
+          ).get();
+
+    return [
+      for (final row in rows)
+        OutboxEventRecord(
+          idempotencyKey: row.read<String>('idempotency_key'),
+          lojaId: row.read<String>('loja_id'),
+          tipo: OutboxEventType.fromWire(row.read<String>('tipo')),
+          produtoId: row.readNullable<String>('produto_id'),
+          termoBusca: row.readNullable<String>('termo_busca'),
+          payload: (jsonDecode(row.read<String>('payload_json'))
+                  as Map<String, dynamic>?) ??
+              const {},
+          occurredAt: DateTime.parse(row.read<String>('occurred_at')),
+        ),
+    ];
+  }
+
+  @override
+  Future<void> deleteOutboxKeys(List<String> idempotencyKeys) async {
+    if (idempotencyKeys.isEmpty) return;
+    await _db.transaction(() async {
+      for (final key in idempotencyKeys) {
+        await _db.customUpdate(
+          'DELETE FROM outbox_events WHERE idempotency_key = ?1',
+          variables: [Variable<String>(key)],
+        );
+      }
+    });
+  }
+
+  @override
   Future<void> clearAllCache() async {
     await _db.transaction(() async {
       await _db.customUpdate('DELETE FROM cached_media');
@@ -480,6 +555,7 @@ class _WebMemoryStorageDriver implements _LocalStorageDriver {
   final Map<String, ({StoreManifest manifest, PlantaSnapshotPayload planta, List<BuyerProduto> produtos, int lastAccessedAt})>
       _stores = {};
   final Map<String, ({String contentType, Uint8List bytes})> _media = {};
+  final Map<String, OutboxEventRecord> _outbox = {};
 
   @override
   Future<CachedStoreData?> getCachedStore(String lojaId) async {
@@ -627,6 +703,29 @@ class _WebMemoryStorageDriver implements _LocalStorageDriver {
   }
 
   @override
+  Future<void> enqueueOutboxEvent(OutboxEventRecord event) async {
+    _outbox.putIfAbsent(event.idempotencyKey, () => event);
+  }
+
+  @override
+  Future<List<OutboxEventRecord>> listPendingOutboxEvents({
+    String? lojaId,
+  }) async {
+    final items = _outbox.values
+        .where((e) => lojaId == null || e.lojaId == lojaId)
+        .toList()
+      ..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
+    return items;
+  }
+
+  @override
+  Future<void> deleteOutboxKeys(List<String> idempotencyKeys) async {
+    for (final key in idempotencyKeys) {
+      _outbox.remove(key);
+    }
+  }
+
+  @override
   Future<void> clearAllCache() async {
     _stores.clear();
     _media.clear();
@@ -720,6 +819,7 @@ class StoreLocalRepository {
       final nowMs = _clock().millisecondsSinceEpoch;
       await _driver.touchStore(lojaId, nowMs);
       final refreshed = await _driver.getCachedStore(lojaId);
+      await _bestEffortFlushOutbox(apiClient: apiClient, lojaId: lojaId);
       return StoreSyncOutcome(
         store: refreshed ?? existing,
         fromOfflineCache: false,
@@ -748,6 +848,7 @@ class StoreLocalRepository {
       testFailMidTransaction: testFailMidTransaction,
     );
 
+    await _bestEffortFlushOutbox(apiClient: apiClient, lojaId: lojaId);
     final stored = await _driver.getCachedStore(lojaId);
     return StoreSyncOutcome(
       store: stored!,
@@ -813,6 +914,133 @@ class StoreLocalRepository {
     } on Object catch (_) {
       return null;
     }
+  }
+
+  Future<void> enqueueOutboxEvent(OutboxEventRecord event) =>
+      _driver.enqueueOutboxEvent(event);
+
+  Future<List<OutboxEventRecord>> listPendingOutboxEvents({String? lojaId}) =>
+      _driver.listPendingOutboxEvents(lojaId: lojaId);
+
+  Future<OutboxFlushOutcome> flushOutbox({
+    required BuyerSyncApiClient apiClient,
+    String? lojaId,
+  }) async {
+    final pending = await _driver.listPendingOutboxEvents(lojaId: lojaId);
+    if (pending.isEmpty) {
+      return const OutboxFlushOutcome(
+        accepted: 0,
+        duplicates: 0,
+        rejected: 0,
+        processedKeys: [],
+      );
+    }
+
+    final byLoja = <String, List<OutboxEventRecord>>{};
+    for (final event in pending) {
+      byLoja.putIfAbsent(event.lojaId, () => []).add(event);
+    }
+
+    var totalAccepted = 0;
+    var totalDuplicates = 0;
+    var totalRejected = 0;
+    final allProcessed = <String>[];
+
+    for (final entry in byLoja.entries) {
+      final events = entry.value;
+      for (int offset = 0; offset < events.length; offset += 100) {
+        final end =
+            offset + 100 > events.length ? events.length : offset + 100;
+        final chunk = events.sublist(offset, end);
+        final res = await apiClient.sendOutboxEvents(
+          lojaId: entry.key,
+          events: chunk,
+        );
+        totalAccepted += res.accepted;
+        totalDuplicates += res.duplicates;
+        totalRejected += res.rejected;
+        allProcessed.addAll(res.processedKeys);
+        await _driver.deleteOutboxKeys(res.processedKeys);
+      }
+    }
+
+    return OutboxFlushOutcome(
+      accepted: totalAccepted,
+      duplicates: totalDuplicates,
+      rejected: totalRejected,
+      processedKeys: allProcessed,
+    );
+  }
+
+  Future<void> _bestEffortFlushOutbox({
+    required BuyerSyncApiClient apiClient,
+    required String lojaId,
+  }) async {
+    try {
+      await flushOutbox(apiClient: apiClient, lojaId: lojaId);
+    } on Object catch (_) {}
+  }
+
+  Future<SectionFallbackMatch?> findMatchingSection({
+    required String lojaId,
+    required String? categoria,
+  }) async {
+    if (categoria == null || categoria.trim().isEmpty) return null;
+    final cached = await _driver.getCachedStore(lojaId);
+    if (cached == null) return null;
+
+    final catNorm = normalizeSearchText(categoria);
+    if (catNorm.isEmpty) return null;
+
+    SectionBlock? partial;
+    for (final block in cached.planta.documento.blocks.whereType<SectionBlock>()) {
+      final secNorm = normalizeSearchText(block.nome);
+      if (secNorm == catNorm) {
+        return SectionFallbackMatch(
+          sectionId: block.id,
+          sectionNome: block.nome,
+          center: MetricPoint(
+            block.x + block.width / 2.0,
+            block.y + block.height / 2.0,
+          ),
+          corHex: block.corHex,
+        );
+      }
+      if (partial == null &&
+          secNorm.isNotEmpty &&
+          (secNorm.contains(catNorm) || catNorm.contains(secNorm))) {
+        partial = block;
+      }
+    }
+
+    if (partial == null) return null;
+    return SectionFallbackMatch(
+      sectionId: partial.id,
+      sectionNome: partial.nome,
+      center: MetricPoint(
+        partial.x + partial.width / 2.0,
+        partial.y + partial.height / 2.0,
+      ),
+      corHex: partial.corHex,
+    );
+  }
+
+  Future<List<BuyerProduto>> findSimilarMappedProdutos({
+    required String lojaId,
+    required BuyerProduto produto,
+    int limit = 4,
+  }) async {
+    final categoria = produto.categoria?.trim();
+    if (categoria == null || categoria.isEmpty) return const [];
+
+    final candidates = await _driver.searchProdutos(
+      lojaId: lojaId,
+      categoria: categoria,
+    );
+    return [
+      for (final item in candidates)
+        if (item.id != produto.id && item.alocacoes.isNotEmpty) item,
+    ].take(limit).toList();
   }
 
   Future<void> clearAllCache() => _driver.clearAllCache();

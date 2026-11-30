@@ -6,6 +6,7 @@ import type { JwtConfig } from "./auth/tokens.js";
 import { AdminService } from "./domain/admin-service.js";
 import { AlocacoesService } from "./domain/alocacoes-service.js";
 import { CatalogoService } from "./domain/catalogo-service.js";
+import { DemandasService } from "./domain/demandas-service.js";
 import { PlantaService } from "./domain/planta-service.js";
 import { PublicStoreService } from "./domain/public-store-service.js";
 import { registerCors } from "./http/cors.js";
@@ -19,6 +20,7 @@ import {
   registerAuthRoutes,
 } from "./routes/auth-routes.js";
 import { registerCatalogoRoutes } from "./routes/catalogo-routes.js";
+import { registerDemandasRoutes } from "./routes/demandas-routes.js";
 import { registerPlantaRoutes } from "./routes/planta-routes.js";
 import { registerPublicStoreRoutes } from "./routes/public-store-routes.js";
 
@@ -140,6 +142,7 @@ export function buildApp(deps: AppDependencies): FastifyInstance {
     deps.database,
     deps.objectStorage,
   );
+  const demandasService = new DemandasService(deps.database);
   const withAuth = createAuthHandler(deps.jwt.secret, setTraceContext);
 
   registerAuthRoutes(app, authService, withAuth, setTraceContext);
@@ -148,6 +151,7 @@ export function buildApp(deps: AppDependencies): FastifyInstance {
   registerCatalogoRoutes(app, catalogoService, withAuth, setTraceContext);
   registerAlocacoesRoutes(app, alocacoesService, withAuth, setTraceContext);
   registerPublicStoreRoutes(app, publicStoreService, setTraceContext);
+  registerDemandasRoutes(app, demandasService, withAuth, setTraceContext);
 
   return app;
 }

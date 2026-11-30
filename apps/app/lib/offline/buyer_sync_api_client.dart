@@ -22,6 +22,11 @@ abstract interface class BuyerSyncApiClient {
   Future<({Uint8List bytes, String contentType})> downloadMedia({
     required String relativeOrAbsoluteUrl,
   });
+
+  Future<OutboxFlushOutcome> sendOutboxEvents({
+    required String lojaId,
+    required List<OutboxEventRecord> events,
+  });
 }
 
 class HttpBuyerSyncApiClient implements BuyerSyncApiClient {
@@ -133,5 +138,23 @@ class HttpBuyerSyncApiClient implements BuyerSyncApiClient {
     final contentType =
         response.headers['content-type'] ?? 'application/octet-stream';
     return (bytes: response.bodyBytes, contentType: contentType);
+  }
+
+  @override
+  Future<OutboxFlushOutcome> sendOutboxEvents({
+    required String lojaId,
+    required List<OutboxEventRecord> events,
+  }) async {
+    final response = await _http.post(
+      _buildUri('/stores/$lojaId/events'),
+      headers: const {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'events': [for (final e in events) e.toApiJson()],
+      }),
+    );
+    _ensureSuccess(response, 'Falha ao enviar fila offline de eventos.');
+    final body =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    return OutboxFlushOutcome.fromJson(body);
   }
 }

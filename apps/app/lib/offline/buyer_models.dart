@@ -436,3 +436,91 @@ class CachedMediaPayload {
   final String contentType;
   final bool fromCache;
 }
+
+enum OutboxEventType {
+  avisarLojaMapear('avisar_loja_mapear'),
+  chegadaConfirmada('chegada_confirmada'),
+  buscaSemAlocacao('busca_sem_alocacao'),
+  navegacaoIniciada('navegacao_iniciada'),
+  recalibracaoOuPerdaTracking('recalibracao_ou_perda_tracking');
+
+  const OutboxEventType(this.wireName);
+
+  final String wireName;
+
+  static OutboxEventType fromWire(String raw) {
+    for (final val in OutboxEventType.values) {
+      if (val.wireName == raw) return val;
+    }
+    return OutboxEventType.buscaSemAlocacao;
+  }
+}
+
+class OutboxEventRecord {
+  const OutboxEventRecord({
+    required this.idempotencyKey,
+    required this.lojaId,
+    required this.tipo,
+    this.produtoId,
+    this.termoBusca,
+    this.payload = const {},
+    required this.occurredAt,
+  });
+
+  final String idempotencyKey;
+  final String lojaId;
+  final OutboxEventType tipo;
+  final String? produtoId;
+  final String? termoBusca;
+  final Map<String, dynamic> payload;
+  final DateTime occurredAt;
+
+  Map<String, dynamic> toApiJson() => {
+        'idempotency_key': idempotencyKey,
+        'tipo': tipo.wireName,
+        if (produtoId != null) 'produto_id': produtoId,
+        if (termoBusca != null) 'termo_busca': termoBusca,
+        'payload': payload,
+        'occurred_at': occurredAt.toUtc().toIso8601String(),
+      };
+}
+
+class OutboxFlushOutcome {
+  const OutboxFlushOutcome({
+    required this.accepted,
+    required this.duplicates,
+    required this.rejected,
+    required this.processedKeys,
+  });
+
+  final int accepted;
+  final int duplicates;
+  final int rejected;
+  final List<String> processedKeys;
+
+  factory OutboxFlushOutcome.fromJson(Map<String, dynamic> json) {
+    return OutboxFlushOutcome(
+      accepted: (json['accepted'] as num?)?.toInt() ?? 0,
+      duplicates: (json['duplicates'] as num?)?.toInt() ?? 0,
+      rejected: (json['rejected'] as num?)?.toInt() ?? 0,
+      processedKeys: [
+        for (final k in (json['processed_keys'] as List<dynamic>? ?? const []))
+          k as String,
+      ],
+    );
+  }
+}
+
+class SectionFallbackMatch {
+  const SectionFallbackMatch({
+    required this.sectionId,
+    required this.sectionNome,
+    required this.center,
+    this.corHex,
+  });
+
+  final String sectionId;
+  final String sectionNome;
+  final MetricPoint center;
+  final String? corHex;
+}

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:wayfinder_app/offline/buyer_models.dart';
 import 'package:wayfinder_app/offline/buyer_sync_api_client.dart';
 
 void main() {
@@ -165,6 +166,21 @@ void main() {
         );
       }
 
+      if (request.method == 'POST' && request.url.path == '/stores/loja-1/events') {
+        final decoded = jsonDecode(request.body) as Map<String, dynamic>;
+        final events = decoded['events'] as List<dynamic>;
+        expect(events, hasLength(1));
+        return http.Response(
+          jsonEncode({
+            'accepted': 1,
+            'duplicates': 0,
+            'rejected': 0,
+            'processed_keys': ['k-1'],
+          }),
+          200,
+        );
+      }
+
       return http.Response('not found', 404);
     });
 
@@ -193,6 +209,21 @@ void main() {
     );
     expect(media.contentType, 'image/webp');
     expect(media.bytes, hasLength(8));
+
+    final outboxRes = await client.sendOutboxEvents(
+      lojaId: 'loja-1',
+      events: [
+        OutboxEventRecord(
+          idempotencyKey: 'k-1',
+          lojaId: 'loja-1',
+          tipo: OutboxEventType.avisarLojaMapear,
+          produtoId: 'prod-1',
+          occurredAt: DateTime.utc(2026, 11, 30, 3, 0, 0),
+        ),
+      ],
+    );
+    expect(outboxRes.accepted, 1);
+    expect(outboxRes.processedKeys, ['k-1']);
     expect(seenRequests.first, contains('/stores?'));
   });
 }

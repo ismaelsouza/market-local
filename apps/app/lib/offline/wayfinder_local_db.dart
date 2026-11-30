@@ -5,10 +5,27 @@ class WayfinderLocalDb extends GeneratedDatabase {
   WayfinderLocalDb(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   Iterable<TableInfo<Table, dynamic>> get allTables => const [];
+
+  static const String _createOutboxTableSql = '''
+    CREATE TABLE IF NOT EXISTS outbox_events (
+      idempotency_key TEXT PRIMARY KEY,
+      loja_id TEXT NOT NULL,
+      tipo TEXT NOT NULL,
+      produto_id TEXT NULL,
+      termo_busca TEXT NULL,
+      payload_json TEXT NOT NULL,
+      occurred_at TEXT NOT NULL
+    )
+  ''';
+
+  static const String _createOutboxIndexSql = '''
+    CREATE INDEX IF NOT EXISTS idx_outbox_events_loja
+      ON outbox_events (loja_id, occurred_at)
+  ''';
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -87,6 +104,15 @@ class WayfinderLocalDb extends GeneratedDatabase {
               PRIMARY KEY (loja_id, produto_id, variant)
             )
           ''');
+
+          await customStatement(_createOutboxTableSql);
+          await customStatement(_createOutboxIndexSql);
+        },
+        onUpgrade: (Migrator m, int from, int to) async {
+          if (from < 2) {
+            await customStatement(_createOutboxTableSql);
+            await customStatement(_createOutboxIndexSql);
+          }
         },
         beforeOpen: (OpeningDetails details) async {
           await customStatement('PRAGMA foreign_keys = ON');
