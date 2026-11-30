@@ -98,6 +98,7 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen> {
           repository: widget.repository,
           apiClient: widget.apiClient,
           barcodeScanner: widget.barcodeScanner,
+          locationProvider: widget.locationProvider,
         ),
       ),
     );

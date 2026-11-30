@@ -328,7 +328,7 @@
 
     .progress-fill {
       height: 100%;
-      width: 61.5%;
+      width: 69.2%;
       background: linear-gradient(90deg, var(--ink-950) 0%, var(--transit-cobalt) 75%, var(--status-ok) 100%);
       border-radius: 999px;
     }
@@ -753,7 +753,7 @@
       </div>
       <div class="env-badges">
         <span class="pill pill-volt">ENV: DSV</span>
-        <span class="pill pill-dark">branch: develop · 9c00994</span>
+        <span class="pill pill-dark">branch: develop · #09</span>
         <span id="health-pill" class="pill pill-warn">
           <span class="dot"></span>
           <span id="health-text">Verificando API...</span>
@@ -775,9 +775,9 @@
         <div class="progress-box">
           <div class="progress-header">
             <span>Progresso do MVP (Issues #01 a #13)</span>
-            <span class="mono">8 / 13 concluídas · 61,5%</span>
+            <span class="mono">9 / 13 concluídas · 69,2%</span>
           </div>
-          <div class="progress-track" aria-label="Progresso de 61,5%">
+          <div class="progress-track" aria-label="Progresso de 69,2%">
             <div class="progress-fill"></div>
           </div>
         </div>
@@ -803,7 +803,7 @@
           </div>
           <div class="telemetry-cell">
             <span class="telemetry-label">Última entrega</span>
-            <span class="telemetry-value">30/11/2026 · #08</span>
+            <span class="telemetry-value">30/11/2026 · #09</span>
           </div>
         </div>
       </aside>
@@ -811,14 +811,14 @@
 
     <section class="kpis" aria-label="Indicadores de engenharia">
       <div class="kpi-card">
-        <div class="kpi-num">8 / 13</div>
+        <div class="kpi-num">9 / 13</div>
         <div class="kpi-label">Issues entregues em DSV</div>
-        <div class="kpi-sub">#01 até #08 resolvidas</div>
+        <div class="kpi-sub">#01 até #09 resolvidas</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-num">81</div>
+        <div class="kpi-num">92</div>
         <div class="kpi-label">Testes automatizados passando</div>
-        <div class="kpi-sub">27 API · 27 planta_core · 27 Flutter</div>
+        <div class="kpi-sub">27 API · 37 planta_core · 28 Flutter</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-num">0</div>
@@ -826,9 +826,9 @@
         <div class="kpi-sub">make verify-all verde (WASM OK)</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-num">#09</div>
+        <div class="kpi-num">#10</div>
         <div class="kpi-label">Próxima issue na fila</div>
-        <div class="kpi-sub">Roteamento A* + Navegação 2D</div>
+        <div class="kpi-sub">Câmera AR simulada + Minimapa</div>
       </div>
     </section>
 
@@ -853,6 +853,7 @@
             <span class="tag-chip">Editor Planta 2D + PDF A4</span>
             <span class="tag-chip">Catálogo CSV + S3</span>
             <span class="tag-chip">Demandas sem Localização</span>
+            <span class="tag-chip">Navegação 2D + Roteamento A*</span>
           </div>
           <div class="card-actions" style="margin-top: 18px;">
             <a class="cta-primary" href="./app/">Abrir App Wayfinder &rarr;</a>
@@ -942,7 +943,7 @@
 
     <section class="split-grid">
       <div class="panel">
-        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Concluído neste ambiente (#01 – #08)</h3>
+        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Concluído neste ambiente (#01 – #09)</h3>
         <ul class="issue-list">
           <li class="issue-item">
             <span class="issue-code">#01</span>
@@ -1008,27 +1009,27 @@
             </div>
             <span class="pill pill-ok">Entregue</span>
           </li>
+          <li class="issue-item">
+            <span class="issue-code">#09</span>
+            <div>
+              <div class="issue-title">Roteamento A*, máquina de drift e navegação 2D</div>
+              <div class="issue-desc">Grafo caminhável em <code>planta_core</code> (folga 0,45 m, penalidade +0,8 m), <code>SpatialTracker</code> simulado, seleção de alocação e mapa 2D completo.</div>
+            </div>
+            <span class="pill pill-ok">Entregue</span>
+          </li>
         </ul>
       </div>
 
       <div class="panel">
-        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Próximos passos (#09 – #13)</h3>
+        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Próximos passos (#10 – #13)</h3>
         <ul class="issue-list">
           <li class="issue-item next-up">
-            <span class="issue-code">#09</span>
-            <div>
-              <div class="issue-title">Roteamento A*, máquina de drift e navegação 2D</div>
-              <div class="issue-desc">Grafo caminhável em <code>planta_core</code>, rota por corredores, troca entre alocações, mapa 2D completo e <code>SpatialTracker</code> simulado.</div>
-            </div>
-            <span class="pill pill-cobalt">Próxima</span>
-          </li>
-          <li class="issue-item">
             <span class="issue-code">#10</span>
             <div>
               <div class="issue-title">Câmera AR simulada, minimapa e card de chegada</div>
               <div class="issue-desc">HUD fosco sem blur, seta <code>--signal-volt</code>, minimapa recolhível com Âncoras e chegada &le; 2,0 m.</div>
             </div>
-            <span class="pill pill-warn">Na fila</span>
+            <span class="pill pill-cobalt">Próxima</span>
           </li>
           <li class="issue-item">
             <span class="issue-code">#11</span>

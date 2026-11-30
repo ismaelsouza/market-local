@@ -1,17 +1,19 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:planta_core/planta_core.dart';
 
-import '../alocacoes/alocacoes_models.dart';
 import '../campo/barcode_scanner.dart';
 import '../design_system/wayfinder_theme.dart';
 import '../design_system/wayfinder_tokens.dart';
 import '../design_system/widgets/posicao_signage_pill.dart';
 import '../design_system/widgets/rede_loja_badge.dart';
+import '../navigation/navigation_2d_screen.dart';
 import '../offline/buyer_models.dart';
 import '../offline/buyer_sync_api_client.dart';
 import '../offline/store_local_repository.dart';
 import 'buyer_search_controller.dart';
+import 'location_provider.dart';
 
 class BuyerSearchScreen extends StatefulWidget {
   const BuyerSearchScreen({
@@ -20,12 +22,16 @@ class BuyerSearchScreen extends StatefulWidget {
     required this.repository,
     required this.apiClient,
     this.barcodeScanner,
+    this.locationProvider,
+    this.spatialTracker,
   });
 
   final StoreSyncOutcome storeOutcome;
   final StoreLocalRepository repository;
   final BuyerSyncApiClient apiClient;
   final BarcodeScanner? barcodeScanner;
+  final LocationProvider? locationProvider;
+  final SpatialTracker? spatialTracker;
 
   @override
   State<BuyerSearchScreen> createState() => _BuyerSearchScreenState();
@@ -59,6 +65,21 @@ class _BuyerSearchScreenState extends State<BuyerSearchScreen> {
     if (!mounted || raw == null || raw.trim().isEmpty) return;
     _searchCtrl.text = raw.trim();
     await _controller.filterByEan(raw.trim());
+  }
+
+  Future<void> _openNavigation(BuyerProduto produto) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Navigation2dScreen(
+          storeData: _controller.store,
+          produto: produto,
+          repository: widget.repository,
+          apiClient: widget.apiClient,
+          spatialTracker: widget.spatialTracker,
+          locationProvider: widget.locationProvider,
+        ),
+      ),
+    );
   }
 
   Future<void> _openProductDetail(BuyerProduto produto) async {
@@ -374,6 +395,9 @@ class _BuyerSearchScreenState extends State<BuyerSearchScreen> {
                                     ),
                             onNotifyStore: () =>
                                 _controller.notifyStoreToMap(prod),
+                            onNavigate: prod.alocacoes.isEmpty
+                                ? null
+                                : () => _openNavigation(prod),
                             onTap: () => _openProductDetail(prod),
                           );
                         },
@@ -396,6 +420,7 @@ class _BuyerProductCard extends StatelessWidget {
     this.notified = false,
     this.onOpenSectionShortcut,
     this.onNotifyStore,
+    this.onNavigate,
     required this.onTap,
   });
 
@@ -406,6 +431,7 @@ class _BuyerProductCard extends StatelessWidget {
   final bool notified;
   final VoidCallback? onOpenSectionShortcut;
   final VoidCallback? onNotifyStore;
+  final VoidCallback? onNavigate;
   final VoidCallback onTap;
 
   @override
@@ -538,7 +564,7 @@ class _BuyerProductCard extends StatelessWidget {
                       ),
                     ),
                   ],
-                ] else
+                ] else ...[
                   Wrap(
                     spacing: 8,
                     runSpacing: 6,
@@ -561,6 +587,16 @@ class _BuyerProductCard extends StatelessWidget {
                       ],
                     ],
                   ),
+                  if (onNavigate != null) ...[
+                    const SizedBox(height: 8),
+                    ElevatedButton.icon(
+                      key: Key('buyer-navigate-${produto.id}'),
+                      onPressed: onNavigate,
+                      icon: const Icon(Icons.near_me_outlined, size: 18),
+                      label: const Text('Navegar 2D'),
+                    ),
+                  ],
+                ],
               ],
             ),
           ),

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'metric_point.dart';
 import 'planta_models.dart';
+import 'planta_routing.dart';
 
 /// Nucleo deterministico para geometria, snapping, geracao de `Posicao`s e assistentes da `Planta`.
 class PlantaEngine {
@@ -707,5 +708,32 @@ class PlantaEngine {
       tagId: nextAnchorTagId(document),
     );
     return snapBlock(created) as AnchorBlock;
+  }
+
+  /// Constroi o grafo caminhavel com obstaculos inflados em 0,45 m e projecoes ortogonais.
+  static WalkableGraph buildWalkableGraph(PlantaDocument document) {
+    return PlantaRouter.buildWalkableGraph(document);
+  }
+
+  /// Calcula rota A* deterministica com heuristica euclidiana e penalidade de curva de +0,8 m.
+  static NavigationRoute? findRoute(
+    WalkableGraph graph, {
+    required MetricPoint start,
+    required MetricPoint goal,
+  }) {
+    return PlantaRouter.findRoute(graph, start: start, goal: goal);
+  }
+
+  /// Converte latitude/longitude usando o georreferenciamento afim da Planta.
+  static MetricPoint georefToLocalMetric({
+    required GeorreferenciamentoAfim georef,
+    required double latitude,
+    required double longitude,
+  }) {
+    return PlantaRouter.georefToLocalMetric(
+      georef: georef,
+      latitude: latitude,
+      longitude: longitude,
+    );
   }
 }
