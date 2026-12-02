@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:planta_core/planta_core.dart';
 
-/// Ponte Flutter <-> ARKit/RealityKit (iOS) por Platform Channels sem trafegar pixels.
+/// Ponte Flutter <-> AR nativo (ARKit/RealityKit no iOS e ARCore/SceneView no Android) por Platform Channels sem trafegar pixels.
 class PlatformSpatialTracker implements SpatialTracker {
   PlatformSpatialTracker._(
     this.isArSupported,
@@ -29,7 +29,7 @@ class PlatformSpatialTracker implements SpatialTracker {
   @override
   Stream<SpatialTrackingEvent> get events => _controller.stream;
 
-  /// Consulta suporte nativo ao ARKit e degrada sem erros quando indisponivel.
+  /// Consulta suporte nativo ao AR (ARKit/ARCore) e degrada sem erros quando indisponivel.
   static Future<PlatformSpatialTracker> create({
     MethodChannel methodChannel = const MethodChannel(methodChannelName),
     EventChannel eventChannel = const EventChannel(eventChannelName),
@@ -78,7 +78,7 @@ class PlatformSpatialTracker implements SpatialTracker {
     } on PlatformException {
       // Ignora erro caso sessao ainda nao esteja ativa.
     } on MissingPluginException {
-      // Ignora fora do host iOS.
+      // Ignora fora do host nativo AR.
     }
   }
 
@@ -92,7 +92,7 @@ class PlatformSpatialTracker implements SpatialTracker {
     } on PlatformException {
       // Sem impacto na navegacao 2D.
     } on MissingPluginException {
-      // Ignora fora do host iOS.
+      // Ignora fora do host nativo AR.
     }
   }
 
@@ -108,7 +108,7 @@ class PlatformSpatialTracker implements SpatialTracker {
     } on PlatformException {
       // Degradado limpo.
     } on MissingPluginException {
-      // Ignora fora do host iOS.
+      // Ignora fora do host nativo AR.
     }
   }
 
@@ -123,7 +123,7 @@ class PlatformSpatialTracker implements SpatialTracker {
     } on PlatformException {
       // Ignora em teardown.
     } on MissingPluginException {
-      // Ignora fora do host iOS.
+      // Ignora fora do host nativo AR.
     }
   }
 

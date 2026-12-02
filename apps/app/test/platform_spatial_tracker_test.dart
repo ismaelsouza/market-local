@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:planta_core/planta_core.dart';
+import 'package:wayfinder_app/navigation/native_ar_camera_view.dart';
 import 'package:wayfinder_app/navigation/navigation_2d_screen.dart';
 import 'package:wayfinder_app/navigation/platform_spatial_tracker.dart';
 import 'package:wayfinder_app/offline/buyer_models.dart';
@@ -263,5 +265,172 @@ void main() {
 
     expect(find.byKey(const Key('nav-2d-canvas')), findsOneWidget);
     expect(find.byKey(const Key('nav-ar-camera-view')), findsNothing);
+  });
+
+  testWidgets('NativeArCameraHost mounts PlatformViewLink with AndroidViewSurface on Android without blur masks', (tester) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final platformViewCalls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(
+      SystemChannels.platform_views,
+      (call) async {
+        platformViewCalls.add(call);
+        if (call.method == 'create') return 0;
+        return null;
+      },
+    );
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+    });
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: NativeArCameraHost(
+              topHud: SizedBox(key: Key('test-top-hud'), height: 48),
+              minimap: SizedBox(key: Key('test-minimap'), width: 80, height: 80),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final linkFinder = find.byType(PlatformViewLink);
+      expect(linkFinder, findsOneWidget);
+      final link = tester.widget<PlatformViewLink>(linkFinder);
+      expect(link.viewType, PlatformSpatialTracker.arViewType);
+      expect(find.byType(AndroidViewSurface), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
+      expect(find.byType(ShaderMask), findsNothing);
+      expect(platformViewCalls.map((c) => c.method), contains('create'));
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('Navigation2dScreen on Android uses PlatformSpatialTracker and degrades to 2D or activates AR host', (tester) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var arSupported = false;
+    final recordedCalls = <MethodCall>[];
+
+    messenger.setMockMethodCallHandler(
+      const MethodChannel(PlatformSpatialTracker.methodChannelName),
+      (call) async {
+        recordedCalls.add(call);
+        if (call.method == 'checkAvailability') {
+          return {'supported': arSupported};
+        }
+        return null;
+      },
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel(PlatformSpatialTracker.eventChannelName),
+      (call) async => null,
+    );
+    messenger.setMockMethodCallHandler(
+      SystemChannels.platform_views,
+      (call) async {
+        if (call.method == 'create') return 0;
+        return null;
+      },
+    );
+
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(
+        const MethodChannel(PlatformSpatialTracker.methodChannelName),
+        null,
+      );
+      messenger.setMockMethodCallHandler(
+        const MethodChannel(PlatformSpatialTracker.eventChannelName),
+        null,
+      );
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+    });
+
+    final repo = StoreLocalRepository.inMemory();
+    addTearDown(repo.close);
+    final api = _ChannelTestApiStub();
+    final outcome = (await tester.runAsync(
+      () => repo.syncStore(lojaId: 'loja-pc', apiClient: api),
+    ))!;
+
+    const prod = BuyerProduto(
+      id: 'prod-1',
+      codigoInterno: 'COD-1',
+      nome: 'Item Teste Android',
+      alocacoes: [
+        BuyerAlocacao(
+          id: 'aloc-1',
+          posicaoId: 'pos-1',
+          posicaoCodigo: 'C01-E01',
+          corredor: 'C01',
+          lado: 'esquerda',
+          tipo: AlocacaoTipo.principal,
+        ),
+      ],
+    );
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      // Sem ARCore disponivel -> degrada para modo 2D continuo.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Navigation2dScreen(
+            storeData: outcome.store,
+            produto: prod,
+            repository: repo,
+            apiClient: api,
+          ),
+        ),
+      );
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pumpAndSettle();
+
+      expect(recordedCalls.map((c) => c.method), contains('checkAvailability'));
+      expect(find.byKey(const Key('nav-2d-canvas')), findsOneWidget);
+      expect(find.byKey(const Key('nav-native-ar-camera-host')), findsNothing);
+
+      // Agora com ARCore disponivel e ancora recebida -> ativa PlatformViewLink nativo.
+      arSupported = true;
+      recordedCalls.clear();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Navigation2dScreen(
+            storeData: outcome.store,
+            produto: prod,
+            repository: repo,
+            apiClient: api,
+          ),
+        ),
+      );
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pumpAndSettle();
+
+      const codec = StandardMethodCodec();
+      await messenger.handlePlatformMessage(
+        PlatformSpatialTracker.eventChannelName,
+        codec.encodeSuccessEnvelope({
+          'type': 'anchor',
+          'anchor_id': 'anc-1',
+          'x': 2.0,
+          'y': 2.0,
+          'heading_rad': 0.0,
+          'consistent_frames': 2,
+        }),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+
+      expect(recordedCalls.map((c) => c.method), containsAll(['checkAvailability', 'configureAnchors', 'start']));
+      expect(find.byKey(const Key('nav-native-ar-camera-host')), findsOneWidget);
+      expect(find.byType(PlatformViewLink), findsOneWidget);
+      expect(find.byType(AndroidViewSurface), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 }

@@ -23,5 +23,13 @@ target_include_directories(wayfinder_apriltag_core PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/third_party/apriltag"
 )
 
-find_package(Threads REQUIRED)
-target_link_libraries(wayfinder_apriltag_core PUBLIC m Threads::Threads)
+target_compile_options(wayfinder_apriltag_core PRIVATE
+  -Wno-shift-negative-value
+)
+
+if(ANDROID)
+  target_link_libraries(wayfinder_apriltag_core PUBLIC m)
+else()
+  find_package(Threads REQUIRED)
+  target_link_libraries(wayfinder_apriltag_core PUBLIC m Threads::Threads)
+endif()

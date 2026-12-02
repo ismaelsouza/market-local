@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'platform_spatial_tracker.dart';
 
-/// Hospeda o `UiKitView` nativo do RealityKit/ARKit abaixo do HUD fosco Flutter.
+/// Hospeda a view nativa AR (ARKit/RealityKit no iOS; ARCore/SceneView no Android) abaixo do HUD Flutter.
 class NativeArCameraHost extends StatelessWidget {
   const NativeArCameraHost({
     super.key,
@@ -21,6 +23,8 @@ class NativeArCameraHost extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool isIos =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    final bool isAndroid =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
     return Stack(
       key: const Key('nav-native-ar-camera-host'),
@@ -30,6 +34,30 @@ class NativeArCameraHost extends StatelessWidget {
           const UiKitView(
             viewType: PlatformSpatialTracker.arViewType,
             creationParamsCodec: StandardMessageCodec(),
+          )
+        else if (isAndroid)
+          PlatformViewLink(
+            viewType: PlatformSpatialTracker.arViewType,
+            surfaceFactory: (context, controller) {
+              return AndroidViewSurface(
+                controller: controller as AndroidViewController,
+                gestureRecognizers:
+                    const <Factory<OneSequenceGestureRecognizer>>{},
+                hitTestBehavior: PlatformViewHitTestBehavior.opaque,
+              );
+            },
+            onCreatePlatformView: (params) {
+              return PlatformViewsService.initExpensiveAndroidView(
+                id: params.id,
+                viewType: PlatformSpatialTracker.arViewType,
+                layoutDirection: TextDirection.ltr,
+                creationParamsCodec: const StandardMessageCodec(),
+              )
+                ..addOnPlatformViewCreatedListener(
+                  params.onPlatformViewCreated,
+                )
+                ..create();
+            },
           )
         else
           const ColoredBox(color: Color(0xFF14181D)),

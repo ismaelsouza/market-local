@@ -34,8 +34,8 @@ class NavigationController extends ChangeNotifier {
 
   late final WalkableGraph graph;
   late final NavigationSessionEngine _engine;
-  late final Map<String, PublicPosicao> _posicoesById;
-  late final List<BuyerAlocacao> _navigableAlocacoes;
+  Map<String, PublicPosicao> _posicoesById = const {};
+  List<BuyerAlocacao> _navigableAlocacoes = const [];
 
   BuyerAlocacao? _activeAlocacao;
   bool _manualAlocacaoOverride = false;
@@ -74,7 +74,9 @@ class NavigationController extends ChangeNotifier {
   Future<void> initialize() async {
     if (_injectedTracker != null) {
       tracker = _injectedTracker;
-    } else if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+    } else if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.android)) {
       tracker = await PlatformSpatialTracker.create();
     } else {
       tracker = SimulatedSpatialTracker(isArSupported: true);
