@@ -328,7 +328,7 @@
 
     .progress-fill {
       height: 100%;
-      width: 84.6%;
+      width: 92.3%;
       background: linear-gradient(90deg, var(--ink-950) 0%, var(--transit-cobalt) 75%, var(--status-ok) 100%);
       border-radius: 999px;
     }
@@ -752,8 +752,8 @@
         <span class="brand-domain">wayfinder-dsv.homologacao-app.com.br</span>
       </div>
       <div class="env-badges">
-        <span class="pill pill-volt">ENV: DSV · HTTPS</span>
-        <span class="pill pill-dark">branch: develop · #11</span>
+        <span class="pill pill-volt">ENV: DSV + HML · HTTPS</span>
+        <span class="pill pill-dark">develop + release · #12</span>
         <span id="health-pill" class="pill pill-warn">
           <span class="dot"></span>
           <span id="health-text">Verificando API...</span>
@@ -775,9 +775,9 @@
         <div class="progress-box">
           <div class="progress-header">
             <span>Progresso do MVP (Issues #01 a #13)</span>
-            <span class="mono">11 / 13 concluídas · 84,6%</span>
+            <span class="mono">12 / 13 concluídas · 92,3%</span>
           </div>
-          <div class="progress-track" aria-label="Progresso de 84,6%">
+          <div class="progress-track" aria-label="Progresso de 92,3%">
             <div class="progress-fill"></div>
           </div>
         </div>
@@ -803,7 +803,7 @@
           </div>
           <div class="telemetry-cell">
             <span class="telemetry-label">Última entrega</span>
-            <span class="telemetry-value">30/11/2026 · #11</span>
+            <span class="telemetry-value">02/12/2026 · #12</span>
           </div>
         </div>
       </aside>
@@ -811,24 +811,24 @@
 
     <section class="kpis" aria-label="Indicadores de engenharia">
       <div class="kpi-card">
-        <div class="kpi-num">11 / 13</div>
-        <div class="kpi-label">Issues entregues em DSV</div>
-        <div class="kpi-sub">#01 até #11 resolvidas</div>
+        <div class="kpi-num">12 / 13</div>
+        <div class="kpi-label">Issues entregues em DSV/HML</div>
+        <div class="kpi-sub">#01 até #12 resolvidas</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-num">105</div>
+        <div class="kpi-num">119</div>
         <div class="kpi-label">Testes automatizados passando</div>
-        <div class="kpi-sub">27 API · 42 core · 4 C99 · 32 App</div>
+        <div class="kpi-sub">27 API · 42 core · 4 C99 · 34 App · 12 Android</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-num">0</div>
         <div class="kpi-label">Erros de lint / analyze</div>
-        <div class="kpi-sub">make verify-all verde (WASM OK)</div>
+        <div class="kpi-sub">make verify-all + APK NDK OK</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-num">#12</div>
-        <div class="kpi-label">Próxima issue na fila</div>
-        <div class="kpi-sub">Adapter AR Android (ARCore + NDK)</div>
+        <div class="kpi-num">#13</div>
+        <div class="kpi-label">Próxima etapa (Piloto)</div>
+        <div class="kpi-sub">Validação física iOS/Android em loja</div>
       </div>
     </section>
 
@@ -896,15 +896,33 @@
 
       <article class="link-card">
         <div>
-          <span class="pill pill-cobalt" style="margin-bottom: 10px;">CÓDIGO-FONTE</span>
-          <h3 class="display">Repositório GitHub (Branch develop)</h3>
+          <span class="pill pill-ok" style="margin-bottom: 10px;">PILOTO FÍSICO ANDROID · #12</span>
+          <h3 class="display">APK Android Debug (ARCore + NDK AprilTag 3)</h3>
           <p>
-            Histórico de commits e branches de ambiente (<code>main</code> para PRD, <code>release</code> para HML e
-            <code>develop</code> para DSV), atualmente no commit <code>9c00994</code>.
+            Build Android (<code>arm64-v8a</code>, <code>armeabi-v7a</code>, <code>x86_64</code> · <code>169 MB</code>)
+            com <code>libwayfinder_apriltag_jni.so</code>, SceneView/Filament e <code>API_BASE_URL</code> apontando para este ambiente HTTPS.
+          </p>
+          <p class="mono" style="font-size: 11px; word-break: break-all; margin-top: 8px; color: var(--ink-600);">
+            SHA-256: 4d92c31142afbfc471d0079f4b9428566680a6c900802363e3c5d72518927fb0
           </p>
         </div>
         <div class="card-actions">
-          <a class="cta-secondary" href="https://github.com/ismaelsouza/market-local/tree/develop" target="_blank" rel="noopener">Abrir GitHub (develop) &nearr;</a>
+          <a class="cta-secondary" href="./downloads/wayfinder-android-debug.apk" download>Baixar APK Android (169 MB) &darr;</a>
+        </div>
+      </article>
+
+      <article class="link-card">
+        <div>
+          <span class="pill pill-cobalt" style="margin-bottom: 10px;">CÓDIGO-FONTE</span>
+          <h3 class="display">Repositório GitHub (develop &amp; release HML)</h3>
+          <p>
+            Histórico de commits e branches de ambiente (<code>main</code> para PRD, <code>release</code> para HML e
+            <code>develop</code> para DSV), sincronizados com a entrega da issue #12 (<code>8c731ab</code>).
+          </p>
+        </div>
+        <div class="card-actions">
+          <a class="cta-secondary" href="https://github.com/ismaelsouza/market-local/tree/develop" target="_blank" rel="noopener">GitHub (develop) &nearr;</a>
+          <a class="cta-secondary" href="https://github.com/ismaelsouza/market-local/tree/release" target="_blank" rel="noopener">GitHub (release HML) &nearr;</a>
         </div>
       </article>
 
@@ -944,7 +962,7 @@
 
     <section class="split-grid">
       <div class="panel">
-        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Concluído neste ambiente (#01 – #11)</h3>
+        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Concluído neste ambiente (#01 – #12)</h3>
         <ul class="issue-list">
           <li class="issue-item">
             <span class="issue-code">#01</span>
@@ -1034,25 +1052,25 @@
             </div>
             <span class="pill pill-ok">Entregue</span>
           </li>
+          <li class="issue-item">
+            <span class="issue-code">#12</span>
+            <div>
+              <div class="issue-title">Adapter AR Android (ARCore + SceneView/Filament + NDK)</div>
+              <div class="issue-desc">Sessão ARCore headless pré-calibração e <code>PlatformViewLink</code>/<code>AndroidViewSurface</code> com plano Y via JNI, seta 3D <code>#D4FF00</code> e degradação automática para 2D.</div>
+            </div>
+            <span class="pill pill-ok">Entregue</span>
+          </li>
         </ul>
       </div>
 
       <div class="panel">
-        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Próximos passos (#12 – #13)</h3>
+        <h3 class="display" style="margin: 0 0 14px; font-size: 17px;">Próximo passo (#13)</h3>
         <ul class="issue-list">
           <li class="issue-item next-up">
-            <span class="issue-code">#12</span>
-            <div>
-              <div class="issue-title">Adapter AR Android (ARCore + SceneView/Filament + NDK)</div>
-              <div class="issue-desc">Integração nativa sem vazamento de frames e degradação automática para 2D sem suporte ARCore.</div>
-            </div>
-            <span class="pill pill-cobalt">Próxima</span>
-          </li>
-          <li class="issue-item">
             <span class="issue-code">#13</span>
             <div>
               <div class="issue-title">Validação física presencial em Loja piloto</div>
-              <div class="issue-desc">Teste em loja real com placas AprilTag A4 impressas, iOS/Android físicos, FPS e precisão em campo.</div>
+              <div class="issue-desc">Impressão de placas AprilTag A4 em papel fosco, medição com trena da régua 10,0 cm, testes em iOS/Android reais e validação do fallback 2D em campo.</div>
             </div>
             <span class="pill pill-dark">Humano</span>
           </li>
