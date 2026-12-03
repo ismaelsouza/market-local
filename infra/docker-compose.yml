@@ -34,7 +34,7 @@ services:
     restart: on-failure
     environment:
       MC_HOST_local: http://market_local:market_local_dev_secret@minio:9000
-    command: ["mb", "--ignore-existing", "local/market-local-media"]
+    command: ["mb", "--ignore-existing", "local/market-local-media", "local/market-local-media-test"]
 
   flutter:
     profiles: ["tools"]

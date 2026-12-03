@@ -66,7 +66,7 @@ describe("GET /health", () => {
 
   it("retorna 503 degraded quando a conexao com PostgreSQL falha", async () => {
     const unreachableDatabase = new PostgresDatabase(
-      "postgresql://market_local:market_local_dev@127.0.0.1:1/market_local",
+      "postgresql://market_local:market_local_dev@127.0.0.1:1/market_local_test",
     );
     cleanups.push(() => unreachableDatabase.close());
 
