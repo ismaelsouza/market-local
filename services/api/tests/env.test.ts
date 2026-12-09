@@ -12,12 +12,13 @@ const BASE_ENV = {
 };
 
 describe("parseEnv", () => {
-  it("carrega configuracao valida usando porta padrao 3333, CORS e TTLs de JWT", () => {
+  it("carrega configuracao valida usando host e porta padrao, CORS e TTLs de JWT", () => {
     const result = parseEnv(BASE_ENV);
 
     expect(result).toEqual({
       success: true,
       data: {
+        host: "0.0.0.0",
         port: 3333,
         corsOrigin: "*",
         databaseUrl: BASE_ENV.DATABASE_URL,
@@ -36,6 +37,12 @@ describe("parseEnv", () => {
         bootstrapAdmin: null,
       },
     });
+  });
+
+  it("aceita configurar o host da API para loopback", () => {
+    const result = parseEnv({ ...BASE_ENV, HOST: "127.0.0.1" });
+
+    expect(result).toMatchObject({ success: true, data: { host: "127.0.0.1" } });
   });
 
   it("rejeita ambiente sem DATABASE_URL obrigatoria ou com JWT_SECRET curto", () => {
