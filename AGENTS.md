@@ -23,3 +23,20 @@ Whenever you create or update a standalone HTML preview, prototype, or design gu
 ## Development workflow
 
 Always use test-driven development (`/tdd`) for code changes in this repository: confirm the public seams under test before writing tests, work in vertical red-green cycles one slice at a time, test observable behavior at seams without mocking internal collaborators, and follow `CODING_STANDARDS.md`.
+
+## Simplicidade e Economia de Código
+
+- Implemente sempre a menor alteração necessária para atender ao requisito solicitado.
+- Evite overengineering e abstrações desnecessárias.
+- Priorize soluções simples, legíveis, eficientes e de fácil manutenção.
+- Reutilize funções, componentes e bibliotecas existentes antes de criar novos.
+- Não refatore código fora do escopo da tarefa.
+- Não adicione funcionalidades que não foram solicitadas.
+- Não crie arquivos, comentários ou documentação desnecessários.
+- Não introduza novas dependências quando os recursos existentes forem suficientes.
+- Preserve a arquitetura e os padrões existentes no projeto.
+- Evite duplicação de código.
+- Mantenha os testes, validações e controles de segurança necessários, sem adicionar complexidade injustificada.
+- Antes de finalizar, revise as alterações e elimine qualquer código que não seja essencial para atender ao requisito.
+
+Princípio fundamental: a melhor solução é a mais simples que atende integralmente ao requisito, sem comprometer segurança, desempenho, qualidade ou manutenção.
