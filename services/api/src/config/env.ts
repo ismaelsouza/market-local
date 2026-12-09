@@ -9,6 +9,7 @@ export type BootstrapAdminConfig = {
 };
 
 export type ApiConfig = {
+  host: string;
   port: number;
   corsOrigin: string;
   databaseUrl: string;
@@ -35,6 +36,7 @@ const IntStringSchema = (fallback: string, maxValue?: number) => {
 
 const EnvSchema = v.pipe(
   v.object({
+    HOST: v.optional(NonEmptyStringSchema, "0.0.0.0"),
     PORT: IntStringSchema("3333", 65535),
     CORS_ORIGIN: v.optional(NonEmptyStringSchema, "*"),
     DATABASE_URL: NonEmptyStringSchema,
@@ -77,6 +79,7 @@ export function parseEnv(
       : null;
 
   return ok({
+    host: parsed.output.HOST,
     port: parsed.output.PORT,
     corsOrigin: parsed.output.CORS_ORIGIN,
     databaseUrl: parsed.output.DATABASE_URL,
