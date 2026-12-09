@@ -58,7 +58,6 @@ class PlantaCanvas extends StatefulWidget {
     this.referenciaFundo,
     this.referenceImage,
     this.pendingReferenceFileName,
-    this.referenceContentType,
     this.pdfSheetSizePx,
     this.selectedBlockId,
     this.selectedPosicaoId,
@@ -80,7 +79,6 @@ class PlantaCanvas extends StatefulWidget {
   final ReferenciaFundoCalibracao? referenciaFundo;
   final ui.Image? referenceImage;
   final String? pendingReferenceFileName;
-  final String? referenceContentType;
   final Size? pdfSheetSizePx;
   final String? selectedBlockId;
   final String? selectedPosicaoId;
@@ -180,7 +178,6 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
                   referenciaFundo: widget.referenciaFundo,
                   referenceImage: widget.referenceImage,
                   pendingReferenceFileName: widget.pendingReferenceFileName,
-                  referenceContentType: widget.referenceContentType,
                   pdfSheetSizePx: widget.pdfSheetSizePx,
                   selectedBlockId: widget.selectedBlockId,
                   selectedPosicaoId: widget.selectedPosicaoId,
@@ -321,17 +318,6 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
     return null;
   }
 
-  static (double x, double y) _originOfBlock(PlantaBlock block) {
-    return switch (block) {
-      final WalkableBoundaryBlock b => (b.x, b.y),
-      final OpeningBlock b => (b.x, b.y),
-      final GondolaRunBlock b => (b.x, b.y),
-      final FixtureBlock b => (b.x, b.y),
-      final SectionBlock b => (b.x, b.y),
-      final AnchorBlock b => (b.x, b.y),
-    };
-  }
-
   AnchorSuggestion? _hitTestSuggestion(Offset localPosition) {
     if (!widget.layerVisibility.showSuggestions) return null;
     final MetricPoint metric = _toMetricPoint(localPosition);
@@ -391,11 +377,10 @@ class _PlantaCanvasState extends State<PlantaCanvas> {
       _clearDrag();
       return;
     }
-    final (bx, by) = _originOfBlock(hit);
     _draggingBlockId = hit.id;
     _dragStartLocalPx = localPosition;
-    _blockStartMetric = MetricPoint(bx, by);
-    _lastEmittedDragMetric = MetricPoint(bx, by);
+    _blockStartMetric = MetricPoint(hit.x, hit.y);
+    _lastEmittedDragMetric = MetricPoint(hit.x, hit.y);
   }
 
   void _handlePanStart(Offset localPosition) {
@@ -456,7 +441,6 @@ class PlantaCanvasPainter extends CustomPainter {
     required this.referenciaFundo,
     required this.referenceImage,
     required this.pendingReferenceFileName,
-    required this.referenceContentType,
     required this.pdfSheetSizePx,
     required this.selectedBlockId,
     required this.selectedPosicaoId,
@@ -475,7 +459,6 @@ class PlantaCanvasPainter extends CustomPainter {
   final ReferenciaFundoCalibracao? referenciaFundo;
   final ui.Image? referenceImage;
   final String? pendingReferenceFileName;
-  final String? referenceContentType;
   final Size? pdfSheetSizePx;
   final String? selectedBlockId;
   final String? selectedPosicaoId;
@@ -504,6 +487,23 @@ class PlantaCanvasPainter extends CustomPainter {
     );
   }
 
+  static void _drawFilledStrokedRect(
+    Canvas canvas,
+    Rect rect, {
+    required Color fill,
+    required Color stroke,
+    double strokeWidth = 1.5,
+  }) {
+    canvas.drawRect(rect, Paint()..color = fill);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..color = stroke
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth,
+    );
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     _drawGrid(canvas, size);
@@ -517,63 +517,48 @@ class PlantaCanvasPainter extends CustomPainter {
     };
 
     for (final block in document.blocks.whereType<WalkableBoundaryBlock>()) {
-      final Rect rect = _rectToCanvas(PlantaEngine.footprintOf(block));
-      canvas.drawRect(
-        rect,
-        Paint()..color = WayfinderTokens.paper0.withValues(alpha: 0.72),
-      );
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..color = block.id == selectedBlockId
-              ? WayfinderTokens.transitCobalt
-              : WayfinderTokens.ink950
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0,
+      _drawFilledStrokedRect(
+        canvas,
+        _rectToCanvas(PlantaEngine.footprintOf(block)),
+        fill: WayfinderTokens.paper0.withValues(alpha: 0.72),
+        stroke: block.id == selectedBlockId
+            ? WayfinderTokens.transitCobalt
+            : WayfinderTokens.ink950,
+        strokeWidth: 2.0,
       );
     }
 
     for (final block in document.blocks.whereType<SectionBlock>()) {
       final Rect rect = _rectToCanvas(PlantaEngine.footprintOf(block));
-      canvas.drawRect(
+      _drawFilledStrokedRect(
+        canvas,
         rect,
-        Paint()..color = WayfinderTokens.transitCobalt.withValues(alpha: 0.08),
-      );
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..color = block.id == selectedBlockId
-              ? WayfinderTokens.signalVolt
-              : WayfinderTokens.transitCobalt.withValues(alpha: 0.4)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = block.id == selectedBlockId ? 2.0 : 1.0,
+        fill: WayfinderTokens.transitCobalt.withValues(alpha: 0.08),
+        stroke: block.id == selectedBlockId
+            ? WayfinderTokens.signalVolt
+            : WayfinderTokens.transitCobalt.withValues(alpha: 0.4),
+        strokeWidth: block.id == selectedBlockId ? 2.0 : 1.0,
       );
       _drawLabel(canvas, block.nome, rect.topLeft + const Offset(6, 4));
     }
 
     for (final block in document.blocks.whereType<FixtureBlock>()) {
-      final Rect rect = _rectToCanvas(PlantaEngine.footprintOf(block));
       final bool hasError = errorBlockIds.contains(block.id);
       final bool hasWarn = warningBlockIds.contains(block.id);
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..color = hasError
-              ? WayfinderTokens.statusErrorTint
-              : (hasWarn
-                    ? WayfinderTokens.statusWarnTint
-                    : WayfinderTokens.paper200),
-      );
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..color = hasError
-              ? WayfinderTokens.statusError
-              : (block.id == selectedBlockId
-                    ? WayfinderTokens.transitCobalt
-                    : WayfinderTokens.ink600)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = hasError ? 2.5 : 1.5,
+      _drawFilledStrokedRect(
+        canvas,
+        _rectToCanvas(PlantaEngine.footprintOf(block)),
+        fill: hasError
+            ? WayfinderTokens.statusErrorTint
+            : (hasWarn
+                  ? WayfinderTokens.statusWarnTint
+                  : WayfinderTokens.paper200),
+        stroke: hasError
+            ? WayfinderTokens.statusError
+            : (block.id == selectedBlockId
+                  ? WayfinderTokens.transitCobalt
+                  : WayfinderTokens.ink600),
+        strokeWidth: hasError ? 2.5 : 1.5,
       );
     }
 
@@ -582,28 +567,23 @@ class PlantaCanvasPainter extends CustomPainter {
         final Rect rect = _rectToCanvas(PlantaEngine.footprintOf(block));
         final bool hasError = errorBlockIds.contains(block.id);
         final bool hasWarn = warningBlockIds.contains(block.id);
-        canvas.drawRect(
+        _drawFilledStrokedRect(
+          canvas,
           rect,
-          Paint()
-            ..color = hasError
-                ? WayfinderTokens.statusErrorTint
-                : (hasWarn
-                      ? WayfinderTokens.statusWarnTint
-                      : WayfinderTokens.ink800),
-        );
-        canvas.drawRect(
-          rect,
-          Paint()
-            ..color = hasError
-                ? WayfinderTokens.statusError
-                : (hasWarn
-                      ? WayfinderTokens.statusWarnAccent
-                      : (block.id == selectedBlockId
-                            ? WayfinderTokens.signalVolt
-                            : WayfinderTokens.ink950))
-            ..style = PaintingStyle.stroke
-            ..strokeWidth =
-                (hasError || hasWarn || block.id == selectedBlockId) ? 2.5 : 1.5,
+          fill: hasError
+              ? WayfinderTokens.statusErrorTint
+              : (hasWarn
+                    ? WayfinderTokens.statusWarnTint
+                    : WayfinderTokens.ink800),
+          stroke: hasError
+              ? WayfinderTokens.statusError
+              : (hasWarn
+                    ? WayfinderTokens.statusWarnAccent
+                    : (block.id == selectedBlockId
+                          ? WayfinderTokens.signalVolt
+                          : WayfinderTokens.ink950)),
+          strokeWidth:
+              (hasError || hasWarn || block.id == selectedBlockId) ? 2.5 : 1.5,
         );
         _drawLabel(
           canvas,
@@ -930,7 +910,6 @@ class PlantaCanvasPainter extends CustomPainter {
         oldDelegate.referenciaFundo != referenciaFundo ||
         oldDelegate.referenceImage != referenceImage ||
         oldDelegate.pendingReferenceFileName != pendingReferenceFileName ||
-        oldDelegate.referenceContentType != referenceContentType ||
         oldDelegate.pdfSheetSizePx != pdfSheetSizePx ||
         oldDelegate.selectedBlockId != selectedBlockId ||
         oldDelegate.selectedPosicaoId != selectedPosicaoId ||

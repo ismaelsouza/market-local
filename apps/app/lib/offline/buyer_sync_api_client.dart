@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../shared/api_http_client.dart';
 import 'buyer_models.dart';
 import 'gzip_decoder.dart';
 
@@ -31,39 +32,11 @@ abstract interface class BuyerSyncApiClient {
 
 class HttpBuyerSyncApiClient implements BuyerSyncApiClient {
   HttpBuyerSyncApiClient({
-    required this.baseUrl,
+    required String baseUrl,
     http.Client? httpClient,
-  }) : _http = httpClient ?? http.Client();
+  }) : _http = ApiHttpClient(baseUrl: baseUrl, httpClient: httpClient);
 
-  final String baseUrl;
-  final http.Client _http;
-
-  Uri _buildUri(String pathOrUrl, [Map<String, String>? query]) {
-    if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) {
-      return Uri.parse(pathOrUrl);
-    }
-    final cleanBase = baseUrl.endsWith('/')
-        ? baseUrl.substring(0, baseUrl.length - 1)
-        : baseUrl;
-    final normalizedPath = pathOrUrl.startsWith('/') ? pathOrUrl : '/$pathOrUrl';
-    final uri = Uri.parse('$cleanBase$normalizedPath');
-    if (query == null || query.isEmpty) return uri;
-    return uri.replace(queryParameters: query);
-  }
-
-  void _ensureSuccess(http.Response response, String fallbackMessage) {
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return;
-    }
-    var message = fallbackMessage;
-    try {
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      if (decoded is Map<String, dynamic> && decoded['error'] is String) {
-        message = decoded['error'] as String;
-      }
-    } on Object catch (_) {}
-    throw StoreSyncException(statusCode: response.statusCode, message: message);
-  }
+  final ApiHttpClient _http;
 
   @override
   Future<List<PublicStoreSummary>> listStores({
@@ -79,10 +52,12 @@ class HttpBuyerSyncApiClient implements BuyerSyncApiClient {
     if (query != null && query.trim().isNotEmpty) {
       params['q'] = query.trim();
     }
-    final response = await _http.get(_buildUri('/stores', params));
-    _ensureSuccess(response, 'Falha ao carregar lista de Lojas.');
-    final body =
-        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    final body = await _http.sendJsonMap(
+      'GET',
+      '/stores',
+      query: params,
+      fallbackErrorMessage: 'Falha ao carregar lista de Lojas.',
+    );
     final list = body['stores'] as List<dynamic>? ?? const [];
     return [
       for (final item in list)
@@ -92,10 +67,11 @@ class HttpBuyerSyncApiClient implements BuyerSyncApiClient {
 
   @override
   Future<StoreManifest> getManifest({required String lojaId}) async {
-    final response = await _http.get(_buildUri('/stores/$lojaId/manifest'));
-    _ensureSuccess(response, 'Falha ao verificar manifesto da Loja.');
-    final body =
-        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    final body = await _http.sendJsonMap(
+      'GET',
+      '/stores/$lojaId/manifest',
+      fallbackErrorMessage: 'Falha ao verificar manifesto da Loja.',
+    );
     return StoreManifest.fromJson(body);
   }
 
@@ -103,11 +79,12 @@ class HttpBuyerSyncApiClient implements BuyerSyncApiClient {
   Future<PlantaSnapshotPayload> getPlantaSnapshot({
     required String lojaId,
   }) async {
-    final response = await _http.get(
-      _buildUri('/stores/$lojaId/planta'),
+    final response = await _http.sendRaw(
+      'GET',
+      '/stores/$lojaId/planta',
       headers: const {'Accept-Encoding': 'gzip'},
+      fallbackErrorMessage: 'Falha ao baixar Planta da Loja.',
     );
-    _ensureSuccess(response, 'Falha ao baixar Planta da Loja.');
     final jsonStr = decodePossiblyGzippedUtf8(response.bodyBytes);
     return PlantaSnapshotPayload.fromJson(
       jsonDecode(jsonStr) as Map<String, dynamic>,
@@ -118,11 +95,12 @@ class HttpBuyerSyncApiClient implements BuyerSyncApiClient {
   Future<CatalogoSnapshotPayload> getCatalogoSnapshot({
     required String lojaId,
   }) async {
-    final response = await _http.get(
-      _buildUri('/stores/$lojaId/catalogo'),
+    final response = await _http.sendRaw(
+      'GET',
+      '/stores/$lojaId/catalogo',
       headers: const {'Accept-Encoding': 'gzip'},
+      fallbackErrorMessage: 'Falha ao baixar catalogo da Loja.',
     );
-    _ensureSuccess(response, 'Falha ao baixar catalogo da Loja.');
     final jsonStr = decodePossiblyGzippedUtf8(response.bodyBytes);
     return CatalogoSnapshotPayload.fromJson(
       jsonDecode(jsonStr) as Map<String, dynamic>,
@@ -133,8 +111,11 @@ class HttpBuyerSyncApiClient implements BuyerSyncApiClient {
   Future<({Uint8List bytes, String contentType})> downloadMedia({
     required String relativeOrAbsoluteUrl,
   }) async {
-    final response = await _http.get(_buildUri(relativeOrAbsoluteUrl));
-    _ensureSuccess(response, 'Falha ao baixar imagem do Produto.');
+    final response = await _http.sendRaw(
+      'GET',
+      relativeOrAbsoluteUrl,
+      fallbackErrorMessage: 'Falha ao baixar imagem do Produto.',
+    );
     final contentType =
         response.headers['content-type'] ?? 'application/octet-stream';
     return (bytes: response.bodyBytes, contentType: contentType);
@@ -145,16 +126,14 @@ class HttpBuyerSyncApiClient implements BuyerSyncApiClient {
     required String lojaId,
     required List<OutboxEventRecord> events,
   }) async {
-    final response = await _http.post(
-      _buildUri('/stores/$lojaId/events'),
-      headers: const {'Content-Type': 'application/json'},
-      body: jsonEncode({
+    final body = await _http.sendJsonMap(
+      'POST',
+      '/stores/$lojaId/events',
+      body: {
         'events': [for (final e in events) e.toApiJson()],
-      }),
+      },
+      fallbackErrorMessage: 'Falha ao enviar fila offline de eventos.',
     );
-    _ensureSuccess(response, 'Falha ao enviar fila offline de eventos.');
-    final body =
-        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     return OutboxFlushOutcome.fromJson(body);
   }
 }

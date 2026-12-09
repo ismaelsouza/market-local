@@ -2,7 +2,7 @@ import type { SqlExecutor } from "../infra/database.js";
 import { err, ok, type Result } from "../types/result.js";
 import { ADMIN_ROLES, type AuthenticatedPrincipal } from "./roles.js";
 
-export type AuthorizedLojaRow = {
+type AuthorizedLojaRow = {
   id: string;
   rede_id: string;
   codigo: string;
@@ -12,7 +12,7 @@ export type AuthorizedLojaRow = {
   created_at: Date;
 };
 
-export type LojaAccessError = {
+type LojaAccessError = {
   statusCode: 403 | 404;
   message: string;
 };

@@ -70,20 +70,55 @@ void main() {
     testWidgets('renderiza selo multi-Rede, placa de Posicao e HUD sem blur/shader', (
       tester,
     ) async {
-      await tester.pumpWidget(const WayfinderApp());
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: WayfinderTheme.light(),
+          home: const Scaffold(
+            body: Column(
+              children: [
+                RedeLojaBadge(
+                  redeNome: 'Rede Horizonte',
+                  lojaNome: 'Loja Centro',
+                  versaoPlanta: 4,
+                ),
+                PosicaoSignagePill(
+                  corredorCode: 'C04',
+                  detalhe: 'ESQ · CAFÉS',
+                  highlightVolt: true,
+                ),
+                HudPlateSurface(
+                  child: Text('ANC-05 CALIBRADA · 14,5 m'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 
       expect(find.byType(RedeLojaBadge), findsOneWidget);
       expect(find.textContaining('Rede Horizonte'), findsOneWidget);
       expect(find.textContaining('Loja Centro'), findsOneWidget);
       expect(find.textContaining('Offline pronto · Planta v4'), findsOneWidget);
 
-      expect(find.byType(PosicaoSignagePill), findsWidgets);
+      expect(find.byType(PosicaoSignagePill), findsOneWidget);
       expect(find.text('C04'), findsOneWidget);
       expect(find.text('ESQ · CAFÉS'), findsOneWidget);
 
       expect(find.byType(HudPlateSurface), findsOneWidget);
       expect(find.byType(BackdropFilter), findsNothing);
       expect(find.byType(ShaderMask), findsNothing);
+    });
+
+    testWidgets('WayfinderApp exibe os fluxos reais sem vitrine demo hardcoded', (
+      tester,
+    ) async {
+      await tester.pumpWidget(const WayfinderApp());
+
+      expect(find.text('WAYFINDER'), findsOneWidget);
+      expect(find.byKey(const Key('open-buyer-flow-btn')), findsOneWidget);
+      expect(find.text('Buscar Produtos (Sem Login)'), findsOneWidget);
+      expect(find.text('Painel Administrativo'), findsOneWidget);
+      expect(find.textContaining('Rede Horizonte'), findsNothing);
     });
   });
 }

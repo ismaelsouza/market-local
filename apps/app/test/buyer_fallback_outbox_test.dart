@@ -1,151 +1,95 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:planta_core/planta_core.dart';
 import 'package:wayfinder_app/buyer/buyer_search_screen.dart';
 import 'package:wayfinder_app/design_system/widgets/posicao_signage_pill.dart';
 import 'package:wayfinder_app/offline/buyer_models.dart';
-import 'package:wayfinder_app/offline/buyer_sync_api_client.dart';
 import 'package:wayfinder_app/offline/store_local_repository.dart';
 
-class _FallbackSyncApiStub implements BuyerSyncApiClient {
-  bool offline = false;
-  final Set<String> serverProcessedKeys = {};
-  final List<List<OutboxEventRecord>> serverBatches = [];
+import 'support/fake_buyer_sync_api_client.dart';
 
-  @override
-  Future<List<PublicStoreSummary>> listStores({
-    double? lat,
-    double? lon,
-    String? query,
-  }) async =>
-      const [];
-
-  @override
-  Future<StoreManifest> getManifest({required String lojaId}) async =>
-      StoreManifest(
-        lojaId: lojaId,
-        redeId: 'rede-1',
-        redeNome: 'Rede Horizonte',
-        redeSlug: 'rede-horizonte',
-        lojaCodigo: 'LJ-01',
-        lojaNome: 'Centro',
-        versaoPlanta: 1,
-        versaoCatalogo: 1,
-        hashPlanta: 'h_fb'.padRight(64, '0'),
-        updatedAt: '2026-11-30T03:00:00.000Z',
-      );
-
-  @override
-  Future<PlantaSnapshotPayload> getPlantaSnapshot({
-    required String lojaId,
-  }) async =>
-      PlantaSnapshotPayload(
-        lojaId: lojaId,
-        redeId: 'rede-1',
-        versaoPlanta: 1,
-        hashPlanta: 'h_fb'.padRight(64, '0'),
-        documento: const PlantaDocument(
-          schemaVersion: 1,
-          blocks: [
-            WalkableBoundaryBlock(id: 'wb-1', x: 0, y: 0, width: 16, height: 12),
-            SectionBlock(
-              id: 'sec-lat',
-              x: 10,
-              y: 2,
-              width: 4,
-              height: 6,
-              nome: 'Laticínios',
-            ),
-          ],
+FakeBuyerSyncApiClient _buildFallbackApi() {
+  final api = FakeBuyerSyncApiClient();
+  api.manifests['loja-1'] = StoreManifest(
+    lojaId: 'loja-1',
+    redeId: 'rede-1',
+    redeNome: 'Rede Horizonte',
+    redeSlug: 'rede-horizonte',
+    lojaCodigo: 'LJ-01',
+    lojaNome: 'Centro',
+    versaoPlanta: 1,
+    versaoCatalogo: 1,
+    hashPlanta: 'h_fb'.padRight(64, '0'),
+    updatedAt: '2026-11-30T03:00:00.000Z',
+  );
+  api.plantas['loja-1'] = PlantaSnapshotPayload(
+    lojaId: 'loja-1',
+    redeId: 'rede-1',
+    versaoPlanta: 1,
+    hashPlanta: 'h_fb'.padRight(64, '0'),
+    documento: const PlantaDocument(
+      schemaVersion: 1,
+      blocks: [
+        WalkableBoundaryBlock(id: 'wb-1', x: 0, y: 0, width: 16, height: 12),
+        SectionBlock(
+          id: 'sec-lat',
+          x: 10,
+          y: 2,
+          width: 4,
+          height: 6,
+          nome: 'Laticínios',
         ),
-        posicoes: const [],
-      );
-
-  @override
-  Future<CatalogoSnapshotPayload> getCatalogoSnapshot({
-    required String lojaId,
-  }) async =>
-      CatalogoSnapshotPayload(
-        lojaId: lojaId,
-        redeId: 'rede-1',
-        versaoCatalogo: 1,
-        versaoPlanta: 1,
-        produtos: const [
-          BuyerProduto(
-            id: 'prod-iogurte',
-            codigoInterno: 'COD-IOG',
-            nome: 'Iogurte Grego Natural',
-            categoria: 'Laticínios',
-            alocacoes: [],
-          ),
-          BuyerProduto(
-            id: 'prod-paprica',
-            codigoInterno: 'COD-PAP',
-            nome: 'Páprica Defumada Artesanal',
-            categoria: 'Especiarias',
-            alocacoes: [],
-          ),
-          BuyerProduto(
-            id: 'prod-pimenta',
-            codigoInterno: 'COD-PIM',
-            nome: 'Pimenta do Reino 40g',
-            categoria: 'Especiarias',
-            alocacoes: [
-              BuyerAlocacao(
-                id: 'aloc-pim',
-                posicaoId: 'g1:esq:1',
-                posicaoCodigo: 'C03-E01',
-                corredor: 'C03',
-                lado: 'esquerda',
-                secaoNome: 'Especiarias',
-                tipo: AlocacaoTipo.principal,
-              ),
-            ],
+      ],
+    ),
+    posicoes: const [],
+  );
+  api.catalogos['loja-1'] = const CatalogoSnapshotPayload(
+    lojaId: 'loja-1',
+    redeId: 'rede-1',
+    versaoCatalogo: 1,
+    versaoPlanta: 1,
+    produtos: [
+      BuyerProduto(
+        id: 'prod-iogurte',
+        codigoInterno: 'COD-IOG',
+        nome: 'Iogurte Grego Natural',
+        categoria: 'Laticínios',
+        alocacoes: [],
+      ),
+      BuyerProduto(
+        id: 'prod-paprica',
+        codigoInterno: 'COD-PAP',
+        nome: 'Páprica Defumada Artesanal',
+        categoria: 'Especiarias',
+        alocacoes: [],
+      ),
+      BuyerProduto(
+        id: 'prod-pimenta',
+        codigoInterno: 'COD-PIM',
+        nome: 'Pimenta do Reino 40g',
+        categoria: 'Especiarias',
+        alocacoes: [
+          BuyerAlocacao(
+            id: 'aloc-pim',
+            posicaoId: 'g1:esq:1',
+            posicaoCodigo: 'C03-E01',
+            corredor: 'C03',
+            lado: 'esquerda',
+            secaoNome: 'Especiarias',
+            tipo: AlocacaoTipo.principal,
           ),
         ],
-      );
-
-  @override
-  Future<({Uint8List bytes, String contentType})> downloadMedia({
-    required String relativeOrAbsoluteUrl,
-  }) async {
-    throw Exception('sem foto');
-  }
-
-  @override
-  Future<OutboxFlushOutcome> sendOutboxEvents({
-    required String lojaId,
-    required List<OutboxEventRecord> events,
-  }) async {
-    if (offline) {
-      throw Exception('sem internet');
-    }
-    serverBatches.add(List.of(events));
-    var accepted = 0;
-    var duplicates = 0;
-    for (final e in events) {
-      if (serverProcessedKeys.add(e.idempotencyKey)) {
-        accepted++;
-      } else {
-        duplicates++;
-      }
-    }
-    return OutboxFlushOutcome(
-      accepted: accepted,
-      duplicates: duplicates,
-      rejected: 0,
-      processedKeys: [for (final e in events) e.idempotencyKey],
-    );
-  }
+      ),
+    ],
+  );
+  return api;
 }
 
 void main() {
   testWidgets('Fallback de Produto sem Alocacao guia ate secao mapeada, lista similares e envia demanda via outbox offline', (tester) async {
     final repo = StoreLocalRepository.inMemory();
     addTearDown(repo.close);
-    final api = _FallbackSyncApiStub();
+    final api = _buildFallbackApi();
 
     final outcome = await repo.syncStore(lojaId: 'loja-1', apiClient: api);
 
@@ -202,7 +146,7 @@ void main() {
 
     expect(await repo.listPendingOutboxEvents(lojaId: 'loja-1'), isEmpty);
     expect(
-      api.serverProcessedKeys,
+      api.ingestedKeys,
       contains('avisar:loja-1:prod-paprica'),
     );
   });

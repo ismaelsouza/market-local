@@ -178,6 +178,7 @@ class _Navigation2dScreenState extends State<Navigation2dScreen> {
                             redeNome: manifest.redeNome,
                             lojaNome: '${manifest.lojaCodigo} · ${manifest.lojaNome}',
                             versaoPlanta: manifest.versaoPlanta,
+                            siglaRede: manifest.siglaRede,
                           ),
                         ),
                         Padding(
@@ -279,70 +280,24 @@ class _Navigation2dScreenState extends State<Navigation2dScreen> {
                         const SizedBox(height: 8),
                       ],
                       Expanded(
-                        child: arActive
-                            ? (_controller.tracker is PlatformSpatialTracker
-                                ? NativeArCameraHost(
-                                    topHud: ArTopHudOverlay(
-                                      snapshot: snap,
-                                      alocacao: aloc,
-                                      confidenceLabel: conf.label,
-                                      confidenceColor: conf.fg,
+                        child: Builder(
+                          builder: (context) {
+                            final arrivalCard = isArrival
+                                ? ArrivalCardOverlay(
+                                    produto: widget.produto,
+                                    alocacao: aloc,
+                                    confirmed: _controller.arrivalConfirmed,
+                                    loadPhoto: _controller.loadProductPhoto,
+                                    onConfirmFound:
+                                        _controller.confirmArrivalFound,
+                                    onSearchAnother: () =>
+                                        Navigator.of(context).pop(
+                                      _controller.calibrationCarryover,
                                     ),
-                                    minimap: ArMinimapOverlay(
-                                      document: widget.storeData.planta.documento,
-                                      snapshot: snap,
-                                      nearestAnchor:
-                                          _controller.nearestActiveAnchor,
-                                    ),
-                                    arrivalCard: isArrival
-                                        ? ArrivalCardOverlay(
-                                            produto: widget.produto,
-                                            alocacao: aloc,
-                                            confirmed:
-                                                _controller.arrivalConfirmed,
-                                            loadPhoto:
-                                                _controller.loadProductPhoto,
-                                            onConfirmFound:
-                                                _controller.confirmArrivalFound,
-                                            onSearchAnother: () =>
-                                                Navigator.of(context).pop(
-                                              _controller.calibrationCarryover,
-                                            ),
-                                          )
-                                        : null,
                                   )
-                                : ArSimulatedCameraView(
-                                    snapshot: snap,
-                                    topHud: ArTopHudOverlay(
-                                      snapshot: snap,
-                                      alocacao: aloc,
-                                      confidenceLabel: conf.label,
-                                      confidenceColor: conf.fg,
-                                    ),
-                                    minimap: ArMinimapOverlay(
-                                      document: widget.storeData.planta.documento,
-                                      snapshot: snap,
-                                      nearestAnchor:
-                                          _controller.nearestActiveAnchor,
-                                    ),
-                                    arrivalCard: isArrival
-                                        ? ArrivalCardOverlay(
-                                            produto: widget.produto,
-                                            alocacao: aloc,
-                                            confirmed:
-                                                _controller.arrivalConfirmed,
-                                            loadPhoto:
-                                                _controller.loadProductPhoto,
-                                            onConfirmFound:
-                                                _controller.confirmArrivalFound,
-                                            onSearchAnother: () =>
-                                                Navigator.of(context).pop(
-                                              _controller.calibrationCarryover,
-                                            ),
-                                          )
-                                        : null,
-                                  ))
-                            : Stack(
+                                : null;
+                            if (!arActive) {
+                              return Stack(
                                 children: [
                                   Padding(
                                     padding: const EdgeInsets.symmetric(
@@ -384,26 +339,42 @@ class _Navigation2dScreenState extends State<Navigation2dScreen> {
                                       ),
                                     ),
                                   ),
-                                  if (isArrival)
+                                  if (arrivalCard != null)
                                     Positioned(
                                       left: 20,
                                       right: 20,
                                       bottom: 12,
-                                      child: ArrivalCardOverlay(
-                                        produto: widget.produto,
-                                        alocacao: aloc,
-                                        confirmed: _controller.arrivalConfirmed,
-                                        loadPhoto: _controller.loadProductPhoto,
-                                        onConfirmFound:
-                                            _controller.confirmArrivalFound,
-                                        onSearchAnother: () =>
-                                            Navigator.of(context).pop(
-                                          _controller.calibrationCarryover,
-                                        ),
-                                      ),
+                                      child: arrivalCard,
                                     ),
                                 ],
-                              ),
+                              );
+                            }
+
+                            final topHud = ArTopHudOverlay(
+                              snapshot: snap,
+                              alocacao: aloc,
+                              confidenceLabel: conf.label,
+                              confidenceColor: conf.fg,
+                            );
+                            final minimap = ArMinimapOverlay(
+                              document: widget.storeData.planta.documento,
+                              snapshot: snap,
+                              nearestAnchor: _controller.nearestActiveAnchor,
+                            );
+                            return _controller.tracker is PlatformSpatialTracker
+                                ? NativeArCameraHost(
+                                    topHud: topHud,
+                                    minimap: minimap,
+                                    arrivalCard: arrivalCard,
+                                  )
+                                : ArSimulatedCameraView(
+                                    snapshot: snap,
+                                    topHud: topHud,
+                                    minimap: minimap,
+                                    arrivalCard: arrivalCard,
+                                  );
+                          },
+                        ),
                       ),
                       if (_controller.tracker is SimulatedSpatialTracker)
                         Padding(
@@ -524,13 +495,11 @@ class _Navigation2dPainter extends CustomPainter {
     Rect rectPx(MetricRect r) =>
         Rect.fromLTWH(r.x * scale + offsetX, r.y * scale + offsetY, r.width * scale, r.height * scale);
 
-    // Fundo papel tecnico
     canvas.drawRect(
       Offset.zero & size,
       Paint()..color = WayfinderTokens.paper50,
     );
 
-    // Grade metrica de 1.0 m (subdividida)
     final gridPaint = Paint()
       ..color = const Color(0x14111315)
       ..strokeWidth = 1;
@@ -541,7 +510,6 @@ class _Navigation2dPainter extends CustomPainter {
       canvas.drawLine(toPx(minX, y), toPx(maxX, y), gridPaint);
     }
 
-    // Perimetro caminhavel
     final boundaryFill = Paint()..color = WayfinderTokens.paper0;
     final boundaryStroke = Paint()
       ..color = WayfinderTokens.ink950
@@ -553,13 +521,11 @@ class _Navigation2dPainter extends CustomPainter {
       canvas.drawRect(r, boundaryStroke);
     }
 
-    // Secoes tematicas
     for (final s in document.blocks.whereType<SectionBlock>()) {
       final r = rectPx(PlantaEngine.footprintOf(s));
       canvas.drawRect(r, Paint()..color = const Color(0x12175CD3));
     }
 
-    // Obstaculos e gondolas
     final gondolaFill = Paint()..color = WayfinderTokens.paper200;
     final gondolaStroke = Paint()
       ..color = WayfinderTokens.ink800
@@ -576,7 +542,6 @@ class _Navigation2dPainter extends CustomPainter {
       }
     }
 
-    // Circulo aproximado de GPS pre-calibracao (somente se georref e !calibrated)
     if (showGpsCircle && snapshot.preCalibratedGpsPoint != null) {
       final gpsPt = snapshot.preCalibratedGpsPoint!;
       final center = toPx(gpsPt.x, gpsPt.y);
@@ -597,7 +562,6 @@ class _Navigation2dPainter extends CustomPainter {
       );
     }
 
-    // Rota A* em #175CD3 (transitCobalt)
     final route = snapshot.route;
     if (route != null && route.waypoints.length >= 2) {
       final path = Path()
@@ -620,7 +584,6 @@ class _Navigation2dPainter extends CustomPainter {
       );
     }
 
-    // Mira look-ahead
     if (snapshot.lookAheadTarget != null) {
       final la = snapshot.lookAheadTarget!;
       canvas.drawCircle(
@@ -630,7 +593,6 @@ class _Navigation2dPainter extends CustomPainter {
       );
     }
 
-    // Ancoras ativas (#38BDF8)
     for (final a in document.blocks.whereType<AnchorBlock>()) {
       if (!a.ativa) continue;
       final p = toPx(a.x, a.y);
@@ -645,7 +607,6 @@ class _Navigation2dPainter extends CustomPainter {
       );
     }
 
-    // Destino final (#D4FF00 + #111315)
     final goalPx = toPx(snapshot.goal.x, snapshot.goal.y);
     canvas.drawCircle(goalPx, 8, Paint()..color = WayfinderTokens.signalVolt);
     canvas.drawCircle(
@@ -657,7 +618,6 @@ class _Navigation2dPainter extends CustomPainter {
         ..strokeWidth = 2,
     );
 
-    // Cone direcional com map matching
     final pose = snapshot.matchedPose;
     if (pose != null) {
       final center = toPx(pose.x, pose.y);

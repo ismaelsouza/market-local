@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:wayfinder_app/catalogo/catalogo_api_client.dart';
 import 'package:wayfinder_app/catalogo/catalogo_models.dart';
+import 'package:wayfinder_app/shared/api_http_client.dart';
 
 Map<String, dynamic> _sampleProdutoJson({
   String id = 'prod-1',
@@ -176,7 +177,7 @@ void main() {
         ),
       ),
       throwsA(
-        isA<CatalogoApiException>().having((e) => e.statusCode, 'statusCode', 409),
+        isA<ApiException>().having((e) => e.statusCode, 'statusCode', 409),
       ),
     );
 

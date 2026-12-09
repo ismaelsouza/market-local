@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:wayfinder_app/alocacoes/alocacoes_api_client.dart';
 import 'package:wayfinder_app/alocacoes/alocacoes_models.dart';
+import 'package:wayfinder_app/shared/api_http_client.dart';
 
 Map<String, dynamic> _sampleAlocacaoJson({
   String id = 'aloc-1',
@@ -141,23 +142,6 @@ void main() {
         );
       }
 
-      if (request.method == 'PUT' &&
-          request.url.path == '/lojas/l1/alocacoes/aloc-1') {
-        expect(jsonDecode(request.body), {
-          'tipo': 'principal',
-          'dica': 'nova dica',
-        });
-        return http.Response(
-          jsonEncode({
-            'alocacao': _sampleAlocacaoJson(dica: 'nova dica'),
-            'versao_catalogo': 4,
-            'versao_planta': 2,
-            'versoes': _sampleWorkspaceJson(versaoCatalogo: 4)['versoes'],
-          }),
-          200,
-        );
-      }
-
       if (request.method == 'DELETE' &&
           request.url.path == '/lojas/l1/alocacoes/aloc-1') {
         return http.Response(
@@ -277,15 +261,6 @@ void main() {
     );
     expect(created.versaoCatalogo, 3);
 
-    final updated = await client.updateAlocacao(
-      accessToken: 'tok-aloc',
-      lojaId: 'l1',
-      alocacaoId: 'aloc-1',
-      tipo: AlocacaoTipo.principal,
-      dica: 'nova dica',
-    );
-    expect(updated.alocacao.dica, 'nova dica');
-
     final deleted = await client.deleteAlocacao(
       accessToken: 'tok-aloc',
       lojaId: 'l1',
@@ -348,7 +323,7 @@ void main() {
         csvContent: 'codigo_interno,disponivel,posicao_codigo,tipo,dica\nCOD-01,true,C99-X99,principal,\n',
       ),
       throwsA(
-        isA<AlocacoesApiException>()
+        isA<ApiException>()
             .having((e) => e.statusCode, 'statusCode', 422)
             .having((e) => e.code, 'code', 'CSV_VALIDATION_FAILED')
             .having((e) => e.errors.length, 'errors.length', 1)

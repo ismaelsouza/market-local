@@ -340,4 +340,51 @@ describe("Ancoras: sugestoes, desativacao sem reuso e geracao de PDFs A4 em esca
     expect(decodedPosterText).toContain("Norte Centro");
     expect(decodedPosterText).toContain("Comprador");
   });
+
+  it("impede deactivateAnchor de gerar tag_id acima de 63 quando todos os IDs da familia estao ocupados", async () => {
+    await app.inject({
+      method: "PUT",
+      url: `/lojas/${lojaA1Id}/planta/rascunho`,
+      headers: { authorization: `Bearer ${redeAToken}` },
+      payload: { rascunho: docWithTwoAnchors() },
+    });
+
+    await db.query(
+      `UPDATE plantas
+       SET rascunho = jsonb_set(
+         rascunho,
+         '{blocks}',
+         (
+           SELECT jsonb_agg(
+             CASE WHEN elem->>'id' = 'anc-1' THEN elem - 'tag_id' ELSE elem END
+           )
+           FROM jsonb_array_elements(rascunho->'blocks') elem
+         )
+       )
+       WHERE loja_id = $1`,
+      [lojaA1Id],
+    );
+    await db.query(
+      `DELETE FROM loja_ancora_codigos WHERE loja_id = $1 AND codigo = 'ANC-01'`,
+      [lojaA1Id],
+    );
+
+    for (let id = 1; id <= 63; id++) {
+      await db.query(
+        `INSERT INTO loja_ancora_codigos (
+           loja_id, anchor_block_id, codigo, tag_family, tag_id, ativa, desativada_em
+         ) VALUES ($1, $2, $3, 'tagStandard41h12', $4, FALSE, now())
+         ON CONFLICT DO NOTHING`,
+        [lojaA1Id, `old-${id}`, `OLD-${id}`, id],
+      );
+    }
+
+    const res = await app.inject({
+      method: "POST",
+      url: `/lojas/${lojaA1Id}/planta/ancoras/anc-1/desativar`,
+      headers: { authorization: `Bearer ${redeAToken}` },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe("ANCHOR_CODE_REUSE_FORBIDDEN");
+  });
 });

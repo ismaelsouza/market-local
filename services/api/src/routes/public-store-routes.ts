@@ -1,15 +1,15 @@
 import { gzipSync } from "node:zlib";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import * as v from "valibot";
-import type {
-  PublicStoreError,
-  PublicStoreService,
-} from "../domain/public-store-service.js";
-import type { Result } from "../types/result.js";
-import type { TraceContextUpdater } from "./auth-routes.js";
-
-const UuidSchema = v.pipe(v.string(), v.uuid());
-const FotoVariantSchema = v.picklist(["original", "miniatura"]);
+import type { PublicStoreService } from "../domain/public-store-service.js";
+import {
+  FotoVariantSchema,
+  parseUuidOrReply,
+  sendHttpError,
+  sendHttpResult,
+  setTraceContext,
+  UuidSchema,
+} from "../http/route-helpers.js";
 
 const ListStoresQuerySchema = v.object({
   lat: v.optional(
@@ -35,10 +35,7 @@ const ListStoresQuerySchema = v.object({
 
 function acceptsGzip(request: FastifyRequest): boolean {
   const header = request.headers["accept-encoding"];
-  if (typeof header === "string") {
-    return header.toLowerCase().includes("gzip");
-  }
-  return false;
+  return typeof header === "string" && header.toLowerCase().includes("gzip");
 }
 
 function sendPossiblyGzippedJson(
@@ -58,27 +55,9 @@ function sendPossiblyGzippedJson(
   return reply.code(200).send(payload);
 }
 
-function sendPublicError(
-  reply: FastifyReply,
-  error: PublicStoreError,
-): FastifyReply {
-  return reply.code(error.statusCode).send({ error: error.message });
-}
-
-function sendResultOrError<T>(
-  reply: FastifyReply,
-  result: Result<T, PublicStoreError>,
-): FastifyReply {
-  if (!result.success) {
-    return sendPublicError(reply, result.error);
-  }
-  return reply.code(200).send(result.data);
-}
-
 export function registerPublicStoreRoutes(
   app: FastifyInstance,
   publicStoreService: PublicStoreService,
-  setTraceContext: TraceContextUpdater,
 ): void {
   app.get<{ Querystring: { lat?: string; lon?: string; q?: string } }>(
     "/stores",
@@ -95,11 +74,7 @@ export function registerPublicStoreRoutes(
           .code(400)
           .send({ error: "Informe lat e lon juntos para ordenar por proximidade." });
       }
-      const stores = await publicStoreService.listStores({
-        lat,
-        lon,
-        query: q,
-      });
+      const stores = await publicStoreService.listStores({ lat, lon, query: q });
       return reply.code(200).send({ stores });
     },
   );
@@ -107,30 +82,24 @@ export function registerPublicStoreRoutes(
   app.get<{ Params: { lojaId: string } }>(
     "/stores/:lojaId/manifest",
     async (request, reply) => {
-      const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
-      if (!lojaIdParsed.success) {
-        return reply.code(400).send({ error: "lojaId invalido" });
-      }
-      const result = await publicStoreService.getManifest(lojaIdParsed.output);
+      const lojaId = parseUuidOrReply(reply, request.params.lojaId);
+      if (!lojaId) return reply;
+      const result = await publicStoreService.getManifest(lojaId);
       if (result.success) {
         setTraceContext(request, result.data.rede_id, result.data.loja_id);
       }
-      return sendResultOrError(reply, result);
+      return sendHttpResult(reply, result);
     },
   );
 
   app.get<{ Params: { lojaId: string } }>(
     "/stores/:lojaId/planta",
     async (request, reply) => {
-      const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
-      if (!lojaIdParsed.success) {
-        return reply.code(400).send({ error: "lojaId invalido" });
-      }
-      const result = await publicStoreService.getPlantaSnapshot(
-        lojaIdParsed.output,
-      );
+      const lojaId = parseUuidOrReply(reply, request.params.lojaId);
+      if (!lojaId) return reply;
+      const result = await publicStoreService.getPlantaSnapshot(lojaId);
       if (!result.success) {
-        return sendPublicError(reply, result.error);
+        return sendHttpError(reply, result.error);
       }
       setTraceContext(request, result.data.rede_id, result.data.loja_id);
       return sendPossiblyGzippedJson(request, reply, result.data);
@@ -140,15 +109,11 @@ export function registerPublicStoreRoutes(
   app.get<{ Params: { lojaId: string } }>(
     "/stores/:lojaId/catalogo",
     async (request, reply) => {
-      const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
-      if (!lojaIdParsed.success) {
-        return reply.code(400).send({ error: "lojaId invalido" });
-      }
-      const result = await publicStoreService.getCatalogoSnapshot(
-        lojaIdParsed.output,
-      );
+      const lojaId = parseUuidOrReply(reply, request.params.lojaId);
+      if (!lojaId) return reply;
+      const result = await publicStoreService.getCatalogoSnapshot(lojaId);
       if (!result.success) {
-        return sendPublicError(reply, result.error);
+        return sendHttpError(reply, result.error);
       }
       setTraceContext(request, result.data.rede_id, result.data.loja_id);
       return sendPossiblyGzippedJson(request, reply, result.data);
@@ -167,10 +132,7 @@ export function registerPublicStoreRoutes(
           .code(400)
           .send({ error: "lojaId ou produtoId invalido" });
       }
-      const variantParsed = v.safeParse(
-        FotoVariantSchema,
-        request.params.variant,
-      );
+      const variantParsed = v.safeParse(FotoVariantSchema, request.params.variant);
       if (!variantParsed.success) {
         return reply.code(400).send({ error: "Variante de foto invalida" });
       }
@@ -180,7 +142,7 @@ export function registerPublicStoreRoutes(
         variantParsed.output,
       );
       if (!result.success) {
-        return sendPublicError(reply, result.error);
+        return sendHttpError(reply, result.error);
       }
       setTraceContext(request, result.data.redeId, lojaIdParsed.output);
       return reply

@@ -625,15 +625,7 @@ class PlantaEngine {
 
   /// Desloca um bloco por `(dx, dy)` aplicando snapping na grade de `0,25 m`.
   static PlantaBlock moveBlockBy(PlantaBlock block, double dx, double dy) {
-    final moved = switch (block) {
-      final WalkableBoundaryBlock b => b.copyWith(x: b.x + dx, y: b.y + dy),
-      final OpeningBlock b => b.copyWith(x: b.x + dx, y: b.y + dy),
-      final GondolaRunBlock b => b.copyWith(x: b.x + dx, y: b.y + dy),
-      final FixtureBlock b => b.copyWith(x: b.x + dx, y: b.y + dy),
-      final SectionBlock b => b.copyWith(x: b.x + dx, y: b.y + dy),
-      final AnchorBlock b => b.copyWith(x: b.x + dx, y: b.y + dy),
-    };
-    return snapBlock(moved);
+    return moveBlockTo(block, block.x + dx, block.y + dy);
   }
 
   /// Rotaciona o bloco em +90 graus (ou retorna `null` para blocos sem rotacao).

@@ -7,8 +7,10 @@ import '../alocacoes/alocacoes_api_client.dart';
 import '../alocacoes/alocacoes_models.dart';
 import '../planta_editor/planta_api_client.dart';
 import '../planta_editor/planta_canvas.dart';
+import '../shared/safe_change_notifier.dart';
 
-class ModoCampoController extends ChangeNotifier {
+class ModoCampoController extends ChangeNotifier
+    with SafeChangeNotifier, BusyStateMixin {
   ModoCampoController({
     required this.loja,
     required this.plantaApiClient,
@@ -38,10 +40,6 @@ class ModoCampoController extends ChangeNotifier {
   EanLookupOutcome? _scannedLookup;
   int _versaoPlanta = 0;
   int _versaoCatalogo = 0;
-  bool _isBusy = false;
-  bool _disposed = false;
-  String? _errorMessage;
-  String? _statusMessage;
 
   PlantaDocument get document => _document;
   List<GeneratedPosicao> get posicoes => _posicoes;
@@ -53,9 +51,6 @@ class ModoCampoController extends ChangeNotifier {
   EanLookupOutcome? get scannedLookup => _scannedLookup;
   int get versaoPlanta => _versaoPlanta;
   int get versaoCatalogo => _versaoCatalogo;
-  bool get isBusy => _isBusy;
-  String? get errorMessage => _errorMessage;
-  String? get statusMessage => _statusMessage;
 
   PlantaBlock? get selectedBlock {
     final targetId = _selectedBlockId;
@@ -66,40 +61,20 @@ class ModoCampoController extends ChangeNotifier {
     return null;
   }
 
-  @override
-  void dispose() {
-    _disposed = true;
-    super.dispose();
-  }
-
-  void _safeNotifyListeners() {
-    if (!_disposed) {
-      notifyListeners();
-    }
-  }
-
-  static bool _isUnauthorizedError(Object error) {
-    return (error is PlantaApiException && error.statusCode == 401) ||
-        (error is AlocacoesApiException && error.statusCode == 401) ||
-        (error is AdminApiException && error.statusCode == 401);
-  }
-
   Future<void> loadAll() async {
-    await _runBusy(() async {
+    await runBusy(() async {
       final results = await Future.wait([
         sessionController.runAuthenticated(
           (token) => plantaApiClient.getActivePlanta(
             accessToken: token,
             lojaId: loja.id,
           ),
-          isUnauthorized: _isUnauthorizedError,
         ),
         sessionController.runAuthenticated(
           (token) => alocacoesApiClient.getLojaCatalogo(
             accessToken: token,
             lojaId: loja.id,
           ),
-          isUnauthorized: _isUnauthorizedError,
         ),
       ]);
       final plantaWs = results[0] as PlantaWorkspace;
@@ -117,22 +92,22 @@ class ModoCampoController extends ChangeNotifier {
 
   void toggleGondolas() {
     _layers = _layers.copyWith(showGondolas: !_layers.showGondolas);
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   void togglePosicoes() {
     _layers = _layers.copyWith(showPosicoes: !_layers.showPosicoes);
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   void toggleAnchors() {
     _layers = _layers.copyWith(showAnchors: !_layers.showAnchors);
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   void toggleSuggestions() {
     _layers = _layers.copyWith(showSuggestions: !_layers.showSuggestions);
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   void selectBlock(String? blockId) {
@@ -141,7 +116,7 @@ class ModoCampoController extends ChangeNotifier {
       _selectedPosicao = null;
       _scannedLookup = null;
     }
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   void selectPosicao(GeneratedPosicao? pos) {
@@ -151,14 +126,14 @@ class ModoCampoController extends ChangeNotifier {
     } else {
       _scannedLookup = null;
     }
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   void clearSelection() {
     _selectedBlockId = null;
     _selectedPosicao = null;
     _scannedLookup = null;
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   void stepSelectedBlock(double dx, double dy) {
@@ -188,12 +163,12 @@ class ModoCampoController extends ChangeNotifier {
     _selectedBlockId = created.id;
     _selectedPosicao = null;
     _recomputeDerived();
-    _statusMessage = 'Ancora ${created.codigo} adicionada pela sugestao.';
-    _safeNotifyListeners();
+    setFeedback(status: 'Ancora ${created.codigo} adicionada pela sugestao.');
+    safeNotifyListeners();
   }
 
   Future<void> savePlantaDraft() async {
-    await _runBusy(() async {
+    await runBusy(() async {
       final saved = await sessionController.runAuthenticated(
         (token) => plantaApiClient.saveDraft(
           accessToken: token,
@@ -201,34 +176,32 @@ class ModoCampoController extends ChangeNotifier {
           rascunho: _document,
           referenciaFundo: _referenciaFundo,
         ),
-        isUnauthorized: _isUnauthorizedError,
       );
       _document = saved.planta.rascunho;
       _versaoPlanta = saved.planta.versaoPlanta;
       _retiredAnchorCodes = saved.retiredAnchorCodes;
       _recomputeDerived();
-      _statusMessage = 'Rascunho da Planta salvo no servidor.';
+      setFeedback(status: 'Rascunho da Planta salvo no servidor.');
     });
   }
 
   Future<void> lookupScannedEan(String ean) async {
-    await _runBusy(() async {
+    await runBusy(() async {
       final found = await sessionController.runAuthenticated(
         (token) => alocacoesApiClient.findProdutoByEan(
           accessToken: token,
           lojaId: loja.id,
           ean: ean,
         ),
-        isUnauthorized: _isUnauthorizedError,
       );
       if (found == null) {
         _scannedLookup = null;
-        _errorMessage = 'Nenhum Produto encontrado para o EAN "$ean".';
+        setFeedback(error: 'Nenhum Produto encontrado para o EAN "$ean".');
         return;
       }
       _scannedLookup = found;
       _versaoCatalogo = found.versaoCatalogo;
-      _statusMessage = 'Produto "${found.produto.nome}" localizado via EAN.';
+      setFeedback(status: 'Produto "${found.produto.nome}" localizado via EAN.');
     });
   }
 
@@ -240,7 +213,7 @@ class ModoCampoController extends ChangeNotifier {
     final lookup = _scannedLookup;
     if (pos == null || lookup == null) return;
 
-    await _runBusy(() async {
+    await runBusy(() async {
       final outcome = await sessionController.runAuthenticated(
         (token) => alocacoesApiClient.upsertAlocacao(
           accessToken: token,
@@ -250,13 +223,14 @@ class ModoCampoController extends ChangeNotifier {
           tipo: tipo,
           dica: dica,
         ),
-        isUnauthorized: _isUnauthorizedError,
       );
       _versaoCatalogo = outcome.versaoCatalogo;
       final dicaSuffix =
           outcome.alocacao.dica != null ? ' (${outcome.alocacao.dica})' : '';
-      _statusMessage =
-          'Alocacao salva em ${outcome.alocacao.posicaoCodigo}$dicaSuffix (versao_catalogo $_versaoCatalogo).';
+      setFeedback(
+        status:
+            'Alocacao salva em ${outcome.alocacao.posicaoCodigo}$dicaSuffix (versao_catalogo $_versaoCatalogo).',
+      );
     });
   }
 
@@ -269,31 +243,12 @@ class ModoCampoController extends ChangeNotifier {
       ],
     );
     _recomputeDerived();
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   void _recomputeDerived() {
     _validation = PlantaValidator.validate(_document);
     _posicoes = PlantaEngine.generatePosicoes(_document);
     _suggestions = PlantaEngine.suggestAnchors(_document);
-  }
-
-  Future<void> _runBusy(Future<void> Function() action) async {
-    _isBusy = true;
-    _errorMessage = null;
-    _statusMessage = null;
-    _safeNotifyListeners();
-    try {
-      await action();
-    } on PlantaApiException catch (e) {
-      _errorMessage = e.message;
-    } on AlocacoesApiException catch (e) {
-      _errorMessage = e.message;
-    } on AdminApiException catch (e) {
-      _errorMessage = e.message;
-    } finally {
-      _isBusy = false;
-      _safeNotifyListeners();
-    }
   }
 }

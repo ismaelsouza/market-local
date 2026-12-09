@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
-import 'package:path/path.dart' as p;
 
 QueryExecutor? createMemoryQueryExecutor() {
   return NativeDatabase.memory();
@@ -13,6 +12,9 @@ QueryExecutor? createPersistentQueryExecutor({
   String? directoryPath,
 }) {
   final dir = directoryPath ?? Directory.systemTemp.path;
-  final file = File(p.join(dir, dbFileName));
+  final separator = Platform.pathSeparator;
+  final filePath =
+      dir.endsWith(separator) ? '$dir$dbFileName' : '$dir$separator$dbFileName';
+  final file = File(filePath);
   return NativeDatabase(file);
 }

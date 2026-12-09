@@ -458,10 +458,16 @@ class _BuyerProductCard extends StatelessWidget {
           child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _BuyerProductThumbnail(
+          _AsyncProductPhoto(
             produtoId: produto.id,
             hasUrl: produto.miniaturaUrl != null,
-            loadThumbnail: loadThumbnail,
+            loadPhoto: loadThumbnail,
+            width: 56,
+            height: 56,
+            borderRadius: 8,
+            fit: BoxFit.cover,
+            placeholderIconSize: 24,
+            showLoadingIndicator: false,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -479,10 +485,7 @@ class _BuyerProductCard extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
-                      [
-                        if (produto.marca != null) produto.marca!,
-                        if (produto.categoria != null) produto.categoria!,
-                      ].join(' · '),
+                      _productSubtitle(produto),
                       style: WayfinderTypography.body(
                         fontSize: 12,
                         color: WayfinderTokens.ink600,
@@ -614,7 +617,12 @@ class _BuyerProductCard extends StatelessWidget {
   }
 }
 
-class _BuyerProductDetailSheet extends StatefulWidget {
+String _productSubtitle(BuyerProduto p) => [
+      if (p.marca != null) p.marca!,
+      if (p.categoria != null) p.categoria!,
+    ].join(' · ');
+
+class _BuyerProductDetailSheet extends StatelessWidget {
   const _BuyerProductDetailSheet({
     required this.produto,
     required this.loadOriginalPhoto,
@@ -624,34 +632,8 @@ class _BuyerProductDetailSheet extends StatefulWidget {
   final Future<CachedMediaPayload?> Function() loadOriginalPhoto;
 
   @override
-  State<_BuyerProductDetailSheet> createState() =>
-      _BuyerProductDetailSheetState();
-}
-
-class _BuyerProductDetailSheetState extends State<_BuyerProductDetailSheet> {
-  Uint8List? _photoBytes;
-  bool _loadingPhoto = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _fetchPhoto();
-  }
-
-  Future<void> _fetchPhoto() async {
-    if (widget.produto.fotoUrl == null) return;
-    setState(() => _loadingPhoto = true);
-    final payload = await widget.loadOriginalPhoto();
-    if (!mounted) return;
-    setState(() {
-      _loadingPhoto = false;
-      _photoBytes = payload?.bytes;
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final p = widget.produto;
+    final p = produto;
     return SafeArea(
       child: Padding(
         key: const Key('buyer-product-detail-sheet'),
@@ -680,45 +662,22 @@ class _BuyerProductDetailSheetState extends State<_BuyerProductDetailSheet> {
               ),
               if (p.marca != null || p.categoria != null)
                 Text(
-                  [
-                    if (p.marca != null) p.marca!,
-                    if (p.categoria != null) p.categoria!,
-                  ].join(' · '),
+                  _productSubtitle(p),
                   style: WayfinderTypography.body(
                     fontSize: 13,
                     color: WayfinderTokens.ink600,
                   ),
                 ),
               const SizedBox(height: 14),
-              Container(
+              _AsyncProductPhoto(
+                produtoId: p.id,
+                hasUrl: p.fotoUrl != null,
+                loadPhoto: loadOriginalPhoto,
                 height: 180,
-                decoration: BoxDecoration(
-                  color: WayfinderTokens.paper100,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: WayfinderTokens.paper200),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: _photoBytes != null
-                    ? Image.memory(
-                        _photoBytes!,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => const Center(
-                          child: Icon(
-                            Icons.inventory_2_outlined,
-                            size: 48,
-                            color: WayfinderTokens.ink400,
-                          ),
-                        ),
-                      )
-                    : Center(
-                        child: _loadingPhoto
-                            ? const CircularProgressIndicator()
-                            : const Icon(
-                                Icons.inventory_2_outlined,
-                                size: 48,
-                                color: WayfinderTokens.ink400,
-                              ),
-                      ),
+                borderRadius: 10,
+                fit: BoxFit.contain,
+                placeholderIconSize: 48,
+                showLoadingIndicator: true,
               ),
               const SizedBox(height: 14),
               if (p.alocacoes.isEmpty)
@@ -767,23 +726,36 @@ class _BuyerProductDetailSheetState extends State<_BuyerProductDetailSheet> {
   }
 }
 
-class _BuyerProductThumbnail extends StatefulWidget {
-  const _BuyerProductThumbnail({
+class _AsyncProductPhoto extends StatefulWidget {
+  const _AsyncProductPhoto({
     required this.produtoId,
     required this.hasUrl,
-    required this.loadThumbnail,
+    required this.loadPhoto,
+    this.width,
+    required this.height,
+    required this.borderRadius,
+    required this.fit,
+    required this.placeholderIconSize,
+    required this.showLoadingIndicator,
   });
 
   final String produtoId;
   final bool hasUrl;
-  final Future<CachedMediaPayload?> Function() loadThumbnail;
+  final Future<CachedMediaPayload?> Function() loadPhoto;
+  final double? width;
+  final double height;
+  final double borderRadius;
+  final BoxFit fit;
+  final double placeholderIconSize;
+  final bool showLoadingIndicator;
 
   @override
-  State<_BuyerProductThumbnail> createState() => _BuyerProductThumbnailState();
+  State<_AsyncProductPhoto> createState() => _AsyncProductPhotoState();
 }
 
-class _BuyerProductThumbnailState extends State<_BuyerProductThumbnail> {
+class _AsyncProductPhotoState extends State<_AsyncProductPhoto> {
   Uint8List? _bytes;
+  bool _loading = false;
 
   @override
   void initState() {
@@ -792,7 +764,7 @@ class _BuyerProductThumbnailState extends State<_BuyerProductThumbnail> {
   }
 
   @override
-  void didUpdateWidget(covariant _BuyerProductThumbnail oldWidget) {
+  void didUpdateWidget(covariant _AsyncProductPhoto oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.produtoId != widget.produtoId) {
       _bytes = null;
@@ -802,37 +774,47 @@ class _BuyerProductThumbnailState extends State<_BuyerProductThumbnail> {
 
   Future<void> _fetchIfAvailable() async {
     if (!widget.hasUrl) return;
-    final payload = await widget.loadThumbnail();
-    if (!mounted || payload == null) return;
+    if (widget.showLoadingIndicator) {
+      setState(() => _loading = true);
+    }
+    final payload = await widget.loadPhoto();
+    if (!mounted) return;
     setState(() {
-      _bytes = payload.bytes;
+      _loading = false;
+      _bytes = payload?.bytes;
     });
+  }
+
+  Widget _placeholder() {
+    final icon = Icon(
+      Icons.inventory_2_outlined,
+      size: widget.placeholderIconSize,
+      color: WayfinderTokens.ink400,
+    );
+    if (!widget.showLoadingIndicator) return icon;
+    return Center(
+      child: _loading ? const CircularProgressIndicator() : icon,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 56,
-      height: 56,
+      width: widget.width,
+      height: widget.height,
       decoration: BoxDecoration(
         color: WayfinderTokens.paper100,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(widget.borderRadius),
         border: Border.all(color: WayfinderTokens.paper200),
       ),
       clipBehavior: Clip.antiAlias,
       child: _bytes != null
           ? Image.memory(
               _bytes!,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const Icon(
-                Icons.inventory_2_outlined,
-                color: WayfinderTokens.ink400,
-              ),
+              fit: widget.fit,
+              errorBuilder: (_, _, _) => _placeholder(),
             )
-          : const Icon(
-              Icons.inventory_2_outlined,
-              color: WayfinderTokens.ink400,
-            ),
+          : _placeholder(),
     );
   }
 }

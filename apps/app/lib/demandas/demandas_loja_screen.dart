@@ -8,6 +8,7 @@ import '../design_system/wayfinder_theme.dart';
 import '../design_system/wayfinder_tokens.dart';
 import '../planta_editor/file_downloader.dart';
 import '../planta_editor/reference_file_picker.dart';
+import '../shared/api_http_client.dart';
 import 'demandas_api_client.dart';
 import 'demandas_models.dart';
 
@@ -55,22 +56,13 @@ class _DemandasLojaScreenState extends State<DemandasLojaScreen> {
           accessToken: token,
           lojaId: widget.loja.id,
         ),
-        isUnauthorized: (err) =>
-            (err is DemandasApiException && err.statusCode == 401) ||
-            (err is AdminApiException && err.statusCode == 401),
       );
       if (!mounted) return;
       setState(() {
         _items = list;
         _isLoading = false;
       });
-    } on DemandasApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _errorMessage = e.message;
-        _isLoading = false;
-      });
-    } on AdminApiException catch (e) {
+    } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _errorMessage = e.message;

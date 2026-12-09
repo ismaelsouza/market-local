@@ -36,7 +36,7 @@ class WayfinderArPlatformView(
     context: Context,
     private val sessionManager: WayfinderArSessionManager,
     lifecycle: Lifecycle?,
-) : PlatformView, WayfinderLookAheadObserver {
+) : PlatformView {
 
     private val arSceneView: ARSceneView
     private val arrowRoot: Node
@@ -45,7 +45,6 @@ class WayfinderArPlatformView(
     private var disposed = false
 
     init {
-        // Libera eventual sessao headless antes da ARSceneView assumir a camera.
         sessionManager.onPlatformViewAttaching()
 
         arSceneView = ARSceneView(
@@ -54,10 +53,7 @@ class WayfinderArPlatformView(
         )
         arSceneView.planeRenderer.isEnabled = false
         arSceneView.configureSession { _, config ->
-            config.focusMode = Config.FocusMode.AUTO
-            config.updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
-            config.planeFindingMode = Config.PlaneFindingMode.DISABLED
-            config.lightEstimationMode = Config.LightEstimationMode.DISABLED
+            applyWayfinderArCoreConfig(config)
         }
 
         arrowRoot = buildSignalVoltArrowNode(arSceneView)
@@ -75,12 +71,12 @@ class WayfinderArPlatformView(
                 sessionManager.reportSessionFailure()
             }
         }
-        sessionManager.setLookAheadObserver(this)
+        sessionManager.setLookAheadObserver(::onLookAheadUpdated)
     }
 
     override fun getView(): View = arSceneView
 
-    override fun onLookAheadUpdated(transform: ArrowWorldTransform?) {
+    private fun onLookAheadUpdated(transform: ArrowWorldTransform?) {
         arSceneView.post {
             if (disposed) return@post
             if (transform == null) {

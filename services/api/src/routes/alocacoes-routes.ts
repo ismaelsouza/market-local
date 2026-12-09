@@ -1,25 +1,18 @@
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance } from "fastify";
 import * as v from "valibot";
-import type {
-  AlocacoesDomainError,
-  AlocacoesService,
-} from "../domain/alocacoes-service.js";
-import type { Result } from "../types/result.js";
-import type { AuthHandler, TraceContextUpdater } from "./auth-routes.js";
-
-const UuidSchema = v.pipe(v.string(), v.uuid());
-const NonEmptyTextSchema = v.pipe(v.string(), v.trim(), v.minLength(1));
-const PositiveIntParamSchema = v.pipe(
-  v.string(),
-  v.regex(/^[1-9]\d*$/, "versao invalida"),
-  v.transform((raw) => Number.parseInt(raw, 10)),
-  v.safeInteger("versao invalida"),
-  v.minValue(1, "versao invalida"),
-);
-
-const ListLojaCatalogoQuerySchema = v.object({
-  q: v.optional(v.string()),
-});
+import type { AlocacoesService } from "../domain/alocacoes-service.js";
+import {
+  CsvContentBodySchema,
+  NonEmptyTextSchema,
+  parseUuidOrReply,
+  PositiveIntParamSchema,
+  SearchQuerySchema,
+  sendHttpError,
+  sendHttpResult,
+  setTraceContext,
+  UuidSchema,
+} from "../http/route-helpers.js";
+import type { AuthHandler } from "./auth-routes.js";
 
 const DisponibilidadeBodySchema = v.object({
   disponivel: v.boolean(),
@@ -37,55 +30,25 @@ const UpdateAlocacaoBodySchema = v.object({
   dica: v.optional(v.nullable(v.string())),
 });
 
-const CsvContentBodySchema = v.object({
-  csv_content: v.string(),
-});
-
-function sendAlocacoesResult<T>(
-  reply: FastifyReply,
-  result: Result<T, AlocacoesDomainError>,
-  successStatus: 200 | 201,
-): FastifyReply {
-  if (!result.success) {
-    return reply.code(result.error.statusCode).send({
-      error: result.error.message,
-      ...(result.error.code ? { code: result.error.code } : {}),
-      ...(result.error.errors ? { errors: result.error.errors } : {}),
-    });
-  }
-  return reply.code(successStatus).send(result.data);
-}
-
 export function registerAlocacoesRoutes(
   app: FastifyInstance,
   alocacoesService: AlocacoesService,
   withAuth: AuthHandler,
-  setTraceContext: TraceContextUpdater,
 ): void {
   app.get<{ Params: { lojaId: string }; Querystring: { q?: string } }>(
     "/lojas/:lojaId/catalogo",
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
-        if (!lojaIdParsed.success) {
-          return reply.code(400).send({ error: "lojaId invalido" });
-        }
-        const queryParsed = v.safeParse(
-          ListLojaCatalogoQuerySchema,
-          request.query,
-        );
+        const lojaId = parseUuidOrReply(reply, request.params.lojaId);
+        if (!lojaId) return reply;
+        const queryParsed = v.safeParse(SearchQuerySchema, request.query);
         if (!queryParsed.success) {
           return reply.code(400).send({ error: "Parametro q invalido" });
         }
-        setTraceContext(request, principal.rede_id, lojaIdParsed.output);
-        return sendAlocacoesResult(
+        setTraceContext(request, principal.rede_id, lojaId);
+        return sendHttpResult(
           reply,
-          await alocacoesService.getLojaCatalogo(
-            principal,
-            lojaIdParsed.output,
-            queryParsed.output.q,
-          ),
-          200,
+          await alocacoesService.getLojaCatalogo(principal, lojaId, queryParsed.output.q),
         );
       }),
   );
@@ -94,23 +57,16 @@ export function registerAlocacoesRoutes(
     "/lojas/:lojaId/catalogo/por-ean/:ean",
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
-        if (!lojaIdParsed.success) {
-          return reply.code(400).send({ error: "lojaId invalido" });
-        }
+        const lojaId = parseUuidOrReply(reply, request.params.lojaId);
+        if (!lojaId) return reply;
         const eanParsed = v.safeParse(NonEmptyTextSchema, request.params.ean);
         if (!eanParsed.success) {
           return reply.code(400).send({ error: "EAN invalido" });
         }
-        setTraceContext(request, principal.rede_id, lojaIdParsed.output);
-        return sendAlocacoesResult(
+        setTraceContext(request, principal.rede_id, lojaId);
+        return sendHttpResult(
           reply,
-          await alocacoesService.findProdutoByEan(
-            principal,
-            lojaIdParsed.output,
-            eanParsed.output,
-          ),
-          200,
+          await alocacoesService.findProdutoByEan(principal, lojaId, eanParsed.output),
         );
       }),
   );
@@ -126,17 +82,14 @@ export function registerAlocacoesRoutes(
             .code(400)
             .send({ error: "lojaId ou produtoId invalido" });
         }
-        const bodyParsed = v.safeParse(
-          DisponibilidadeBodySchema,
-          request.body,
-        );
+        const bodyParsed = v.safeParse(DisponibilidadeBodySchema, request.body);
         if (!bodyParsed.success) {
           return reply
             .code(400)
             .send({ error: "Informe disponivel como booleano." });
         }
         setTraceContext(request, principal.rede_id, lojaIdParsed.output);
-        return sendAlocacoesResult(
+        return sendHttpResult(
           reply,
           await alocacoesService.setDisponibilidade(
             principal,
@@ -144,7 +97,6 @@ export function registerAlocacoesRoutes(
             prodIdParsed.output,
             bodyParsed.output.disponivel,
           ),
-          200,
         );
       }),
   );
@@ -153,24 +105,18 @@ export function registerAlocacoesRoutes(
     "/lojas/:lojaId/alocacoes",
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
-        if (!lojaIdParsed.success) {
-          return reply.code(400).send({ error: "lojaId invalido" });
-        }
+        const lojaId = parseUuidOrReply(reply, request.params.lojaId);
+        if (!lojaId) return reply;
         const bodyParsed = v.safeParse(CreateAlocacaoBodySchema, request.body);
         if (!bodyParsed.success) {
           return reply
             .code(400)
             .send({ error: "Dados invalidos para criar Alocacao." });
         }
-        setTraceContext(request, principal.rede_id, lojaIdParsed.output);
-        return sendAlocacoesResult(
+        setTraceContext(request, principal.rede_id, lojaId);
+        return sendHttpResult(
           reply,
-          await alocacoesService.upsertAlocacao(
-            principal,
-            lojaIdParsed.output,
-            bodyParsed.output,
-          ),
+          await alocacoesService.upsertAlocacao(principal, lojaId, bodyParsed.output),
           201,
         );
       }),
@@ -194,7 +140,7 @@ export function registerAlocacoesRoutes(
             .send({ error: "Dados invalidos para atualizar Alocacao." });
         }
         setTraceContext(request, principal.rede_id, lojaIdParsed.output);
-        return sendAlocacoesResult(
+        return sendHttpResult(
           reply,
           await alocacoesService.updateAlocacao(
             principal,
@@ -202,7 +148,6 @@ export function registerAlocacoesRoutes(
             alocIdParsed.output,
             bodyParsed.output,
           ),
-          200,
         );
       }),
   );
@@ -219,14 +164,13 @@ export function registerAlocacoesRoutes(
             .send({ error: "lojaId ou alocacaoId invalido" });
         }
         setTraceContext(request, principal.rede_id, lojaIdParsed.output);
-        return sendAlocacoesResult(
+        return sendHttpResult(
           reply,
           await alocacoesService.deleteAlocacao(
             principal,
             lojaIdParsed.output,
             alocIdParsed.output,
           ),
-          200,
         );
       }),
   );
@@ -236,24 +180,20 @@ export function registerAlocacoesRoutes(
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
         const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
-        const versaoParsed = v.safeParse(
-          PositiveIntParamSchema,
-          request.params.versao,
-        );
+        const versaoParsed = v.safeParse(PositiveIntParamSchema, request.params.versao);
         if (!lojaIdParsed.success || !versaoParsed.success) {
           return reply
             .code(400)
             .send({ error: "lojaId ou versao de catalogo invalida" });
         }
         setTraceContext(request, principal.rede_id, lojaIdParsed.output);
-        return sendAlocacoesResult(
+        return sendHttpResult(
           reply,
           await alocacoesService.rollbackToVersion(
             principal,
             lojaIdParsed.output,
             versaoParsed.output,
           ),
-          200,
         );
       }),
   );
@@ -262,17 +202,12 @@ export function registerAlocacoesRoutes(
     "/lojas/:lojaId/alocacoes/csv/modelo",
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
-        if (!lojaIdParsed.success) {
-          return reply.code(400).send({ error: "lojaId invalido" });
-        }
-        setTraceContext(request, principal.rede_id, lojaIdParsed.output);
-        const result = await alocacoesService.getCsvTemplate(
-          principal,
-          lojaIdParsed.output,
-        );
+        const lojaId = parseUuidOrReply(reply, request.params.lojaId);
+        if (!lojaId) return reply;
+        setTraceContext(request, principal.rede_id, lojaId);
+        const result = await alocacoesService.getCsvTemplate(principal, lojaId);
         if (!result.success) {
-          return sendAlocacoesResult(reply, result, 200);
+          return sendHttpError(reply, result.error);
         }
         return reply
           .code(200)
@@ -290,25 +225,22 @@ export function registerAlocacoesRoutes(
     { bodyLimit: 10 * 1024 * 1024 },
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
-        if (!lojaIdParsed.success) {
-          return reply.code(400).send({ error: "lojaId invalido" });
-        }
+        const lojaId = parseUuidOrReply(reply, request.params.lojaId);
+        if (!lojaId) return reply;
         const bodyParsed = v.safeParse(CsvContentBodySchema, request.body);
         if (!bodyParsed.success) {
           return reply
             .code(400)
             .send({ error: "Informe csv_content para pre-visualizacao." });
         }
-        setTraceContext(request, principal.rede_id, lojaIdParsed.output);
-        return sendAlocacoesResult(
+        setTraceContext(request, principal.rede_id, lojaId);
+        return sendHttpResult(
           reply,
           await alocacoesService.previewCsv(
             principal,
-            lojaIdParsed.output,
+            lojaId,
             bodyParsed.output.csv_content,
           ),
-          200,
         );
       }),
   );
@@ -318,25 +250,22 @@ export function registerAlocacoesRoutes(
     { bodyLimit: 10 * 1024 * 1024 },
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
-        if (!lojaIdParsed.success) {
-          return reply.code(400).send({ error: "lojaId invalido" });
-        }
+        const lojaId = parseUuidOrReply(reply, request.params.lojaId);
+        if (!lojaId) return reply;
         const bodyParsed = v.safeParse(CsvContentBodySchema, request.body);
         if (!bodyParsed.success) {
           return reply
             .code(400)
             .send({ error: "Informe csv_content para confirmar importacao." });
         }
-        setTraceContext(request, principal.rede_id, lojaIdParsed.output);
-        return sendAlocacoesResult(
+        setTraceContext(request, principal.rede_id, lojaId);
+        return sendHttpResult(
           reply,
           await alocacoesService.confirmCsv(
             principal,
-            lojaIdParsed.output,
+            lojaId,
             bodyParsed.output.csv_content,
           ),
-          200,
         );
       }),
   );

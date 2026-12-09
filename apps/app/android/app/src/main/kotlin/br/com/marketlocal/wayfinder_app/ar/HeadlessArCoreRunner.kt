@@ -10,7 +10,6 @@ import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.os.Handler
 import android.os.HandlerThread
-import com.google.ar.core.Config
 import com.google.ar.core.Frame
 import com.google.ar.core.Session
 import java.util.concurrent.CountDownLatch
@@ -200,12 +199,7 @@ class HeadlessArCoreRunner(
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTextureId)
 
         val arSession = Session(appContext)
-        val config = arSession.config.apply {
-            focusMode = Config.FocusMode.AUTO
-            updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
-            planeFindingMode = Config.PlaneFindingMode.DISABLED
-            lightEstimationMode = Config.LightEstimationMode.DISABLED
-        }
+        val config = arSession.config.apply(::applyWayfinderArCoreConfig)
         arSession.configure(config)
         arSession.setCameraTextureName(cameraTextureId)
         arSession.setDisplayGeometry(displayRotation, 1, 1)

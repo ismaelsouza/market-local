@@ -14,13 +14,13 @@ import {
   type JwtConfig,
 } from "./tokens.js";
 
-export type SessionPayload = {
+type SessionPayload = {
   access_token: string;
   refresh_token: string;
   account: AuthenticatedPrincipal;
 };
 
-export type AuthError = {
+type AuthError = {
   code: "unauthorized";
   message: string;
 };

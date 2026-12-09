@@ -3,10 +3,12 @@ import 'package:flutter/foundation.dart';
 import '../offline/buyer_models.dart';
 import '../offline/buyer_sync_api_client.dart';
 import '../offline/store_local_repository.dart';
+import '../shared/api_http_client.dart';
+import '../shared/safe_change_notifier.dart';
 import 'location_provider.dart';
 import 'qr_entry_parser.dart';
 
-class BuyerStoreController extends ChangeNotifier {
+class BuyerStoreController extends ChangeNotifier with SafeChangeNotifier {
   BuyerStoreController({
     required this.apiClient,
     required this.repository,
@@ -22,13 +24,11 @@ class BuyerStoreController extends ChangeNotifier {
   GeoCoordinates? _userLocation;
   bool _isLoading = false;
   bool _isSyncing = false;
-  bool _disposed = false;
   String? _errorMessage;
   String? _searchQuery;
 
   List<PublicStoreSummary> get remoteStores => _remoteStores;
   List<CachedStoreData> get cachedStores => _cachedStores;
-  GeoCoordinates? get userLocation => _userLocation;
   bool get isLoading => _isLoading;
   bool get isSyncing => _isSyncing;
   String? get errorMessage => _errorMessage;
@@ -42,23 +42,11 @@ class BuyerStoreController extends ChangeNotifier {
     return null;
   }
 
-  @override
-  void dispose() {
-    _disposed = true;
-    super.dispose();
-  }
-
-  void _safeNotify() {
-    if (!_disposed) {
-      notifyListeners();
-    }
-  }
-
   Future<void> initialize({String? query}) async {
     _searchQuery = query;
     _isLoading = true;
     _errorMessage = null;
-    _safeNotify();
+    safeNotifyListeners();
 
     try {
       _cachedStores = await repository.listCachedStores();
@@ -78,19 +66,19 @@ class BuyerStoreController extends ChangeNotifier {
       }
     } finally {
       _isLoading = false;
-      _safeNotify();
+      safeNotifyListeners();
     }
   }
 
   Future<void> refreshCachedStores() async {
     _cachedStores = await repository.listCachedStores();
-    _safeNotify();
+    safeNotifyListeners();
   }
 
   Future<StoreSyncOutcome?> openStoreById(String lojaId) async {
     _isSyncing = true;
     _errorMessage = null;
-    _safeNotify();
+    safeNotifyListeners();
     try {
       final outcome = await repository.syncStore(
         lojaId: lojaId,
@@ -98,7 +86,7 @@ class BuyerStoreController extends ChangeNotifier {
       );
       _cachedStores = await repository.listCachedStores();
       return outcome;
-    } on StoreSyncException catch (e) {
+    } on ApiException catch (e) {
       _errorMessage = e.message;
       return null;
     } on Object catch (_) {
@@ -107,7 +95,7 @@ class BuyerStoreController extends ChangeNotifier {
       return null;
     } finally {
       _isSyncing = false;
-      _safeNotify();
+      safeNotifyListeners();
     }
   }
 
@@ -115,15 +103,9 @@ class BuyerStoreController extends ChangeNotifier {
     final lojaId = parseEntryQrLojaId(qrPayload);
     if (lojaId == null) {
       _errorMessage = 'QR Code de entrada nao reconhecido para uma Loja.';
-      _safeNotify();
+      safeNotifyListeners();
       return null;
     }
     return openStoreById(lojaId);
-  }
-
-  Future<void> clearOfflineCache() async {
-    await repository.clearAllCache();
-    _cachedStores = const [];
-    _safeNotify();
   }
 }

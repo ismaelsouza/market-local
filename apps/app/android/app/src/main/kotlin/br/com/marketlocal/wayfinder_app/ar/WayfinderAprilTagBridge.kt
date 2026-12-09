@@ -70,8 +70,6 @@ class WayfinderAprilTagBridge(
                         consistentFrames = raw[base + 2].toInt(),
                         tCamTag = doubleArrayOf(raw[base + 3], raw[base + 4], raw[base + 5]),
                         rCamTag = DoubleArray(9) { k -> raw[base + 6 + k] },
-                        poseError = raw[base + 15],
-                        obliqueAngleDeg = raw[base + 16],
                     ),
                 )
             }
@@ -116,7 +114,7 @@ class WayfinderAprilTagBridge(
     ): DoubleArray
 
     companion object {
-        private const val RESULT_STRIDE = 17
+        private const val RESULT_STRIDE = 15
         private const val MAX_RESULTS = 8
 
         private val nativeLibraryLoaded: Boolean = try {

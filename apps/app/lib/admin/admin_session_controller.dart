@@ -1,8 +1,12 @@
 import 'package:flutter/foundation.dart';
+
+import '../shared/api_http_client.dart';
+import '../shared/safe_change_notifier.dart';
 import 'admin_api_client.dart';
 import 'admin_models.dart';
 
-class AdminSessionController extends ChangeNotifier {
+class AdminSessionController extends ChangeNotifier
+    with SafeChangeNotifier, BusyStateMixin {
   AdminSessionController({required this.apiClient});
 
   final AdminApiClient apiClient;
@@ -11,42 +15,36 @@ class AdminSessionController extends ChangeNotifier {
   List<RedeSummary> _redes = const [];
   List<LojaSummary> _lojas = const [];
   List<AdminAccount> _operadores = const [];
-  bool _busy = false;
-  String? _errorMessage;
-  String? _statusMessage;
   Future<AuthSession>? _refreshFuture;
 
   AuthSession? get session => _session;
   List<RedeSummary> get redes => _redes;
   List<LojaSummary> get lojas => _lojas;
   List<AdminAccount> get operadores => _operadores;
-  bool get isBusy => _busy;
-  String? get errorMessage => _errorMessage;
-  String? get statusMessage => _statusMessage;
 
   Future<void> login({
     required String email,
     required String password,
   }) async {
-    await _executeBusy(
+    await runBusy(
       () async {
         _session = await apiClient.login(email: email, password: password);
         await _loadRoleData();
       },
-      clearSessionOnError: true,
+      onApiError: (_) => _session = null,
     );
   }
 
   Future<void> reloadWorkspaceData() async {
     if (_session == null) return;
-    await _executeBusy(_loadRoleData);
+    await runBusy(_loadRoleData);
   }
 
   Future<void> createRede({
     required String nome,
     required String slug,
   }) async {
-    await _executeBusy(() async {
+    await runBusy(() async {
       final created = await _withSessionRefresh(
         (token) => apiClient.createRede(
           accessToken: token,
@@ -55,7 +53,7 @@ class AdminSessionController extends ChangeNotifier {
         ),
       );
       _redes = [..._redes, created];
-      _statusMessage = 'Rede ${created.nome} criada.';
+      setFeedback(status: 'Rede ${created.nome} criada.');
     });
   }
 
@@ -64,7 +62,7 @@ class AdminSessionController extends ChangeNotifier {
     required String email,
     required String password,
   }) async {
-    await _executeBusy(() async {
+    await runBusy(() async {
       final created = await _withSessionRefresh(
         (token) => apiClient.createRedeAdmin(
           accessToken: token,
@@ -73,7 +71,7 @@ class AdminSessionController extends ChangeNotifier {
           password: password,
         ),
       );
-      _statusMessage = 'Admin da Rede ${created.email} criado.';
+      setFeedback(status: 'Admin da Rede ${created.email} criado.');
     });
   }
 
@@ -83,7 +81,7 @@ class AdminSessionController extends ChangeNotifier {
     double? latitude,
     double? longitude,
   }) async {
-    await _executeBusy(() async {
+    await runBusy(() async {
       final created = await _withSessionRefresh(
         (token) => apiClient.createLoja(
           accessToken: token,
@@ -94,7 +92,7 @@ class AdminSessionController extends ChangeNotifier {
         ),
       );
       _lojas = [..._lojas, created];
-      _statusMessage = 'Loja ${created.nome} cadastrada.';
+      setFeedback(status: 'Loja ${created.nome} cadastrada.');
     });
   }
 
@@ -103,7 +101,7 @@ class AdminSessionController extends ChangeNotifier {
     required String password,
     required List<String> lojaIds,
   }) async {
-    await _executeBusy(() async {
+    await runBusy(() async {
       final created = await _withSessionRefresh(
         (token) => apiClient.createOperador(
           accessToken: token,
@@ -113,7 +111,7 @@ class AdminSessionController extends ChangeNotifier {
         ),
       );
       _operadores = [..._operadores, created];
-      _statusMessage = 'Operador ${created.email} vinculado.';
+      setFeedback(status: 'Operador ${created.email} vinculado.');
     });
   }
 
@@ -121,7 +119,7 @@ class AdminSessionController extends ChangeNotifier {
     required String accountId,
     required List<String> lojaIds,
   }) async {
-    await _executeBusy(() async {
+    await runBusy(() async {
       final updated = await _withSessionRefresh(
         (token) => apiClient.reassignOperadorLojas(
           accessToken: token,
@@ -133,40 +131,18 @@ class AdminSessionController extends ChangeNotifier {
         for (final op in _operadores)
           if (op.id == updated.id) updated else op,
       ];
-      _statusMessage = 'Lojas do Operador ${updated.email} atualizadas.';
+      setFeedback(status: 'Lojas do Operador ${updated.email} atualizadas.');
     });
   }
 
   Future<void> logout() async {
     final current = _session;
     _clearSessionState();
-    notifyListeners();
+    safeNotifyListeners();
     if (current != null) {
       try {
         await apiClient.logout(refreshToken: current.refreshToken);
       } catch (_) {}
-    }
-  }
-
-  Future<void> _executeBusy(
-    Future<void> Function() action, {
-    bool clearSessionOnError = false,
-  }) async {
-    _busy = true;
-    _errorMessage = null;
-    _statusMessage = null;
-    notifyListeners();
-
-    try {
-      await action();
-    } on AdminApiException catch (e) {
-      if (clearSessionOnError) {
-        _session = null;
-      }
-      _errorMessage = e.message;
-    } finally {
-      _busy = false;
-      notifyListeners();
     }
   }
 
@@ -198,40 +174,34 @@ class AdminSessionController extends ChangeNotifier {
   }
 
   Future<T> runAuthenticated<T>(
-    Future<T> Function(String accessToken) call, {
-    bool Function(Object error)? isUnauthorized,
-  }) async {
-    return _withSessionRefresh(call, isUnauthorized: isUnauthorized);
-  }
+    Future<T> Function(String accessToken) call,
+  ) =>
+      _withSessionRefresh(call);
 
   Future<T> _withSessionRefresh<T>(
-    Future<T> Function(String accessToken) call, {
-    bool Function(Object error)? isUnauthorized,
-  }) async {
+    Future<T> Function(String accessToken) call,
+  ) async {
     final current = _session;
     if (current == null) {
-      throw const AdminApiException(401, 'Sessao nao autenticada');
+      throw const ApiException(401, 'Sessao nao autenticada');
     }
 
     try {
       return await call(current.accessToken);
-    } catch (error) {
-      final unauthorized =
-          (error is AdminApiException && error.statusCode == 401) ||
-          (isUnauthorized != null && isUnauthorized(error));
-      if (!unauthorized) {
+    } on ApiException catch (error) {
+      if (!error.isUnauthorized) {
         rethrow;
       }
 
       try {
         final refreshed = await _refreshSession(current.refreshToken);
         return await call(refreshed.accessToken);
-      } on AdminApiException catch (refreshError) {
-        if (refreshError.statusCode == 401) {
+      } on ApiException catch (refreshError) {
+        if (refreshError.isUnauthorized) {
           _clearSessionState(
             error: 'Sessao expirada ou revogada. Faca login novamente.',
           );
-          notifyListeners();
+          safeNotifyListeners();
         }
         rethrow;
       }
@@ -260,7 +230,6 @@ class AdminSessionController extends ChangeNotifier {
     _redes = const [];
     _lojas = const [];
     _operadores = const [];
-    _statusMessage = null;
-    _errorMessage = error;
+    setFeedback(error: error);
   }
 }

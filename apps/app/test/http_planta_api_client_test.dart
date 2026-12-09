@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:planta_core/planta_core.dart';
 import 'package:wayfinder_app/planta_editor/planta_api_client.dart';
+import 'package:wayfinder_app/shared/api_http_client.dart';
 
 Map<String, dynamic> _samplePlantaJson({int versaoPlanta = 1}) {
   return {
@@ -227,7 +228,7 @@ void main() {
         rascunho: doc,
       ),
       throwsA(
-        isA<PlantaApiException>()
+        isA<ApiException>()
             .having((e) => e.statusCode, 'statusCode', 409)
             .having((e) => e.impactedProdutosCount, 'impactedProdutosCount', 4),
       ),
@@ -261,7 +262,7 @@ void main() {
     await expectLater(
       client.publishPlanta(accessToken: 'tok-1', lojaId: 'l1'),
       throwsA(
-        isA<PlantaApiException>().having((e) => e.statusCode, 'statusCode', 422),
+        isA<ApiException>().having((e) => e.statusCode, 'statusCode', 422),
       ),
     );
 

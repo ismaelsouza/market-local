@@ -1,10 +1,13 @@
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance } from "fastify";
 import * as v from "valibot";
-import type { AdminService, DomainError } from "../domain/admin-service.js";
-import type { Result } from "../types/result.js";
-import type { AuthHandler, TraceContextUpdater } from "./auth-routes.js";
-
-const UuidSchema = v.pipe(v.string(), v.uuid());
+import type { AdminService } from "../domain/admin-service.js";
+import {
+  parseUuidOrReply,
+  sendHttpResult,
+  setTraceContext,
+  UuidSchema,
+} from "../http/route-helpers.js";
+import type { AuthHandler } from "./auth-routes.js";
 
 const CreateRedeBodySchema = v.object({
   nome: v.pipe(v.string(), v.trim(), v.minLength(2)),
@@ -44,31 +47,18 @@ const ReassignOperadorLojasBodySchema = v.object({
   loja_ids: v.pipe(v.array(UuidSchema), v.minLength(1)),
 });
 
-function sendDomainResult<T>(
-  reply: FastifyReply,
-  result: Result<T, DomainError>,
-  successStatus: 200 | 201,
-) {
-  if (!result.success) {
-    return reply.code(result.error.statusCode).send({ error: result.error.message });
-  }
-  return reply.code(successStatus).send(result.data);
-}
-
 export function registerAdminRoutes(
   app: FastifyInstance,
   adminService: AdminService,
   withAuth: AuthHandler,
-  setTraceContext: TraceContextUpdater,
 ): void {
-
   app.post("/redes", (request, reply) =>
     withAuth(request, reply, async (principal) => {
       const parsed = v.safeParse(CreateRedeBodySchema, request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: "Dados de Rede invalidos" });
       }
-      return sendDomainResult(
+      return sendHttpResult(
         reply,
         await adminService.createRede(principal, parsed.output),
         201,
@@ -78,7 +68,7 @@ export function registerAdminRoutes(
 
   app.get("/redes", (request, reply) =>
     withAuth(request, reply, async (principal) =>
-      sendDomainResult(reply, await adminService.listRedes(principal), 200),
+      sendHttpResult(reply, await adminService.listRedes(principal)),
     ),
   );
 
@@ -86,29 +76,20 @@ export function registerAdminRoutes(
     "/redes/:redeId/admins",
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const redeIdParsed = v.safeParse(UuidSchema, request.params.redeId);
-        if (!redeIdParsed.success) {
-          return reply.code(400).send({ error: "redeId invalido" });
-        }
-        setTraceContext(request, redeIdParsed.output);
+        const redeId = parseUuidOrReply(reply, request.params.redeId, "redeId invalido");
+        if (!redeId) return reply;
+        setTraceContext(request, redeId);
 
-        const bodyParsed = v.safeParse(
-          CreateAccountCredentialsSchema,
-          request.body,
-        );
+        const bodyParsed = v.safeParse(CreateAccountCredentialsSchema, request.body);
         if (!bodyParsed.success) {
           return reply
             .code(400)
             .send({ error: "Credenciais do Admin da Rede invalidas" });
         }
 
-        return sendDomainResult(
+        return sendHttpResult(
           reply,
-          await adminService.createRedeAdmin(
-            principal,
-            redeIdParsed.output,
-            bodyParsed.output,
-          ),
+          await adminService.createRedeAdmin(principal, redeId, bodyParsed.output),
           201,
         );
       }),
@@ -130,13 +111,13 @@ export function registerAdminRoutes(
       if (created.success) {
         setTraceContext(request, created.data.rede_id, created.data.id);
       }
-      return sendDomainResult(reply, created, 201);
+      return sendHttpResult(reply, created, 201);
     }),
   );
 
   app.get("/lojas", (request, reply) =>
     withAuth(request, reply, async (principal) =>
-      sendDomainResult(reply, await adminService.listLojas(principal), 200),
+      sendHttpResult(reply, await adminService.listLojas(principal)),
     ),
   );
 
@@ -144,16 +125,13 @@ export function registerAdminRoutes(
     "/lojas/:lojaId",
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
-        if (!lojaIdParsed.success) {
-          return reply.code(400).send({ error: "lojaId invalido" });
-        }
-        setTraceContext(request, principal.rede_id, lojaIdParsed.output);
+        const lojaId = parseUuidOrReply(reply, request.params.lojaId);
+        if (!lojaId) return reply;
+        setTraceContext(request, principal.rede_id, lojaId);
 
-        return sendDomainResult(
+        return sendHttpResult(
           reply,
-          await adminService.getLojaById(principal, lojaIdParsed.output),
-          200,
+          await adminService.getLojaById(principal, lojaId),
         );
       }),
   );
@@ -167,7 +145,7 @@ export function registerAdminRoutes(
           .send({ error: "Dados de Operador da Loja invalidos" });
       }
 
-      return sendDomainResult(
+      return sendHttpResult(
         reply,
         await adminService.createOperador(principal, parsed.output),
         201,
@@ -177,11 +155,7 @@ export function registerAdminRoutes(
 
   app.get("/operadores", (request, reply) =>
     withAuth(request, reply, async (principal) =>
-      sendDomainResult(
-        reply,
-        await adminService.listOperadores(principal),
-        200,
-      ),
+      sendHttpResult(reply, await adminService.listOperadores(principal)),
     ),
   );
 
@@ -189,30 +163,25 @@ export function registerAdminRoutes(
     "/operadores/:accountId/lojas",
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const accountIdParsed = v.safeParse(
-          UuidSchema,
+        const accountId = parseUuidOrReply(
+          reply,
           request.params.accountId,
+          "accountId invalido",
         );
-        if (!accountIdParsed.success) {
-          return reply.code(400).send({ error: "accountId invalido" });
-        }
+        if (!accountId) return reply;
 
-        const bodyParsed = v.safeParse(
-          ReassignOperadorLojasBodySchema,
-          request.body,
-        );
+        const bodyParsed = v.safeParse(ReassignOperadorLojasBodySchema, request.body);
         if (!bodyParsed.success) {
           return reply.code(400).send({ error: "Lista de Lojas invalida" });
         }
 
-        return sendDomainResult(
+        return sendHttpResult(
           reply,
           await adminService.reassignOperadorLojas(
             principal,
-            accountIdParsed.output,
+            accountId,
             bodyParsed.output.loja_ids,
           ),
-          200,
         );
       }),
   );

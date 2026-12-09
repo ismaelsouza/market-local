@@ -7,9 +7,10 @@ import '../buyer/location_provider.dart';
 import '../offline/buyer_models.dart';
 import '../offline/buyer_sync_api_client.dart';
 import '../offline/store_local_repository.dart';
+import '../shared/safe_change_notifier.dart';
 import 'platform_spatial_tracker.dart';
 
-class NavigationController extends ChangeNotifier {
+class NavigationController extends ChangeNotifier with SafeChangeNotifier {
   NavigationController({
     required this.storeData,
     required this.produto,
@@ -42,7 +43,6 @@ class NavigationController extends ChangeNotifier {
   bool _manual2dMode = false;
   bool _arrivalConfirmed = false;
   bool _initialized = false;
-  bool _disposed = false;
   int _outboxSeq = 0;
   StreamSubscription<SpatialTrackingEvent>? _sub;
 
@@ -51,7 +51,6 @@ class NavigationController extends ChangeNotifier {
   List<BuyerAlocacao> get navigableAlocacoes => _navigableAlocacoes;
   NavigationSnapshot get snapshot => _engine.snapshot;
   bool get hasGeoref => storeData.planta.georreferenciamento != null;
-  bool get manual2dMode => _manual2dMode;
   bool get arrivalConfirmed => _arrivalConfirmed;
 
   bool get isArViewActive =>
@@ -129,12 +128,12 @@ class NavigationController extends ChangeNotifier {
     _sub = tracker.events.listen(_handleEvent);
     await tracker.start();
     _initialized = true;
-    _safeNotify();
+    safeNotifyListeners();
 
     if (!_engine.snapshot.calibrated && hasGeoref && locationProvider != null) {
       try {
         final coords = await locationProvider!();
-        if (!_disposed && coords != null && !_engine.snapshot.calibrated) {
+        if (!isDisposed && coords != null && !_engine.snapshot.calibrated) {
           final gpsLocal = PlantaEngine.georefToLocalMetric(
             georef: storeData.planta.georreferenciamento!,
             latitude: coords.latitude,
@@ -144,7 +143,7 @@ class NavigationController extends ChangeNotifier {
             goal: initialGoal,
             initialGpsPoint: gpsLocal,
           );
-          _safeNotify();
+          safeNotifyListeners();
         }
       } catch (_) {
         // Sem GPS disponivel segue em aguardandoAncora.
@@ -160,23 +159,23 @@ class NavigationController extends ChangeNotifier {
   }
 
   void toggleAr2dMode() {
-    if (!_initialized || _disposed || !tracker.isArSupported) return;
+    if (!_initialized || isDisposed || !tracker.isArSupported) return;
     if (snapshot.confidence == TrackingConfidence.perdida) {
       _manual2dMode = true;
-      _safeNotify();
+      safeNotifyListeners();
       return;
     }
     _manual2dMode = !_manual2dMode;
-    _safeNotify();
+    safeNotifyListeners();
   }
 
   void switchToAlocacao(BuyerAlocacao alocacao) {
-    if (!_initialized || _disposed) return;
+    if (!_initialized || isDisposed) return;
     _manualAlocacaoOverride = true;
     _activeAlocacao = alocacao;
     final next = _engine.updateGoal(_goalPointOf(alocacao));
     unawaited(_syncNativeLookAhead(next.lookAheadTarget));
-    _safeNotify();
+    safeNotifyListeners();
   }
 
   void switchToNextAlocacao() {
@@ -192,7 +191,7 @@ class NavigationController extends ChangeNotifier {
     required double dtSeconds,
   }) {
     final georef = storeData.planta.georreferenciamento;
-    if (!_initialized || _disposed || georef == null) return;
+    if (!_initialized || isDisposed || georef == null) return;
     final distanceMeters = haversineMeters(
       coords,
       GeoCoordinates(latitude: georef.latitude, longitude: georef.longitude),
@@ -201,13 +200,13 @@ class NavigationController extends ChangeNotifier {
       distanceFromStoreMeters: distanceMeters,
       dtSeconds: dtSeconds,
     );
-    _safeNotify();
+    safeNotifyListeners();
   }
 
   Future<void> confirmArrivalFound() async {
-    if (_disposed) return;
+    if (isDisposed) return;
     _arrivalConfirmed = true;
-    _safeNotify();
+    safeNotifyListeners();
     final key =
         'chegada:${storeData.manifest.lojaId}:${produto.id}:${_activeAlocacao?.id ?? 'none'}';
     await _recordOutbox(
@@ -277,7 +276,7 @@ class NavigationController extends ChangeNotifier {
   }
 
   void _handleEvent(SpatialTrackingEvent event) {
-    if (_disposed) return;
+    if (isDisposed) return;
     final prevCalibrated = _engine.snapshot.calibrated;
     final prevConf = _engine.snapshot.confidence;
 
@@ -316,7 +315,7 @@ class NavigationController extends ChangeNotifier {
     }
 
     unawaited(_syncNativeLookAhead(next.lookAheadTarget));
-    _safeNotify();
+    safeNotifyListeners();
   }
 
   Future<void> _syncNativeLookAhead(MetricPoint? target) async {
@@ -381,15 +380,8 @@ class NavigationController extends ChangeNotifier {
     return MetricPoint(pos.paradaX, pos.paradaY);
   }
 
-  void _safeNotify() {
-    if (!_disposed) {
-      notifyListeners();
-    }
-  }
-
   @override
   void dispose() {
-    _disposed = true;
     _sub?.cancel();
     if (_ownsTracker) {
       tracker.dispose();

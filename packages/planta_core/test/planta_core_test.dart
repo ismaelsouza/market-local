@@ -38,12 +38,7 @@ void main() {
         'section',
         'anchor',
       ]);
-      expect(ConfiancaIndoor.values.length, 4);
       expect(AlocacaoTipo.values.map((t) => t.name), ['principal', 'secundaria']);
-
-      const version = PlantaVersionRef(versaoPlanta: 4, versaoCatalogo: 9);
-      expect(version.versaoPlanta, 4);
-      expect(version.versaoCatalogo, 9);
     });
   });
 }

@@ -40,11 +40,8 @@ typedef struct wf_detector_config {
 
 typedef struct wf_tag_pose_result {
   int32_t tag_id;
-  double tag_size_meters;
-  double corners_px[4][2];
   double t_cam_tag[3];
   double r_cam_tag[9];
-  double pose_error;
   double oblique_angle_deg;
   int32_t consistent_frames;
   wf_detection_status_t status;

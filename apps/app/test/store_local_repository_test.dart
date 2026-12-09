@@ -3,106 +3,12 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:planta_core/planta_core.dart';
 import 'package:wayfinder_app/offline/buyer_models.dart';
-import 'package:wayfinder_app/offline/buyer_sync_api_client.dart';
 import 'package:wayfinder_app/offline/store_local_repository.dart';
 
-class _FakeBuyerSyncApiClient implements BuyerSyncApiClient {
-  final Map<String, StoreManifest> manifests = {};
-  final Map<String, PlantaSnapshotPayload> plantas = {};
-  final Map<String, CatalogoSnapshotPayload> catalogos = {};
-  final Map<String, ({Uint8List bytes, String contentType})> media = {};
-
-  Duration manifestDelay = Duration.zero;
-  Object? manifestError;
-  Object? mediaError;
-  Object? outboxError;
-  int plantaDownloads = 0;
-  int catalogoDownloads = 0;
-  int mediaDownloads = 0;
-  final List<List<OutboxEventRecord>> sentBatches = [];
-  final Set<String> ingestedKeys = {};
-
-  @override
-  Future<List<PublicStoreSummary>> listStores({
-    double? lat,
-    double? lon,
-    String? query,
-  }) async =>
-      const [];
-
-  @override
-  Future<StoreManifest> getManifest({required String lojaId}) async {
-    if (manifestDelay > Duration.zero) {
-      await Future<void>.delayed(manifestDelay);
-    }
-    if (manifestError != null) {
-      throw manifestError!;
-    }
-    final m = manifests[lojaId];
-    if (m == null) {
-      throw const StoreSyncException(statusCode: 404, message: 'Loja nao encontrada');
-    }
-    return m;
-  }
-
-  @override
-  Future<PlantaSnapshotPayload> getPlantaSnapshot({
-    required String lojaId,
-  }) async {
-    plantaDownloads++;
-    return plantas[lojaId]!;
-  }
-
-  @override
-  Future<CatalogoSnapshotPayload> getCatalogoSnapshot({
-    required String lojaId,
-  }) async {
-    catalogoDownloads++;
-    return catalogos[lojaId]!;
-  }
-
-  @override
-  Future<({Uint8List bytes, String contentType})> downloadMedia({
-    required String relativeOrAbsoluteUrl,
-  }) async {
-    mediaDownloads++;
-    if (mediaError != null) {
-      throw mediaError!;
-    }
-    return media[relativeOrAbsoluteUrl]!;
-  }
-
-  @override
-  Future<OutboxFlushOutcome> sendOutboxEvents({
-    required String lojaId,
-    required List<OutboxEventRecord> events,
-  }) async {
-    if (outboxError != null) {
-      throw outboxError!;
-    }
-    sentBatches.add(List.of(events));
-    var accepted = 0;
-    var duplicates = 0;
-    final processed = <String>[];
-    for (final e in events) {
-      if (ingestedKeys.add(e.idempotencyKey)) {
-        accepted++;
-      } else {
-        duplicates++;
-      }
-      processed.add(e.idempotencyKey);
-    }
-    return OutboxFlushOutcome(
-      accepted: accepted,
-      duplicates: duplicates,
-      rejected: 0,
-      processedKeys: processed,
-    );
-  }
-}
+import 'support/fake_buyer_sync_api_client.dart';
 
 void _seedStore(
-  _FakeBuyerSyncApiClient api, {
+  FakeBuyerSyncApiClient api, {
   required String lojaId,
   required String codigo,
   required String nome,
@@ -233,7 +139,7 @@ void main() {
     );
     addTearDown(repo.close);
 
-    final api = _FakeBuyerSyncApiClient();
+    final api = FakeBuyerSyncApiClient(throwOnMissingStore: true);
     _seedStore(api, lojaId: 'loja-1', codigo: 'LJ-01', nome: 'Centro');
 
     // 1. Sync inicial baixa Planta + Catalogo
@@ -276,14 +182,15 @@ void main() {
         ),
       ],
     );
+    repo.onBeforeCommit = () => true;
     await expectLater(
       repo.syncStore(
         lojaId: 'loja-1',
         apiClient: api,
-        testFailMidTransaction: () => true,
       ),
       throwsA(anything),
     );
+    repo.onBeforeCommit = null;
     final stillIntact = await repo.getCachedStore('loja-1');
     expect(stillIntact?.manifest.versaoCatalogo, 1);
     final beforeCommitSearch = await repo.searchProdutos(
@@ -382,7 +289,7 @@ void main() {
     );
     addTearDown(repo.close);
 
-    final api = _FakeBuyerSyncApiClient();
+    final api = FakeBuyerSyncApiClient(throwOnMissingStore: true);
     for (int i = 1; i <= 6; i++) {
       _seedStore(api, lojaId: 'loja-$i', codigo: 'LJ-0$i', nome: 'Loja $i');
     }
@@ -411,7 +318,7 @@ void main() {
     final repo = StoreLocalRepository.inMemory();
     addTearDown(repo.close);
 
-    final api = _FakeBuyerSyncApiClient();
+    final api = FakeBuyerSyncApiClient(throwOnMissingStore: true);
     final hash = 'sec_hash_1'.padRight(64, '0');
     api.manifests['loja-sec'] = StoreManifest(
       lojaId: 'loja-sec',
@@ -497,18 +404,19 @@ void main() {
     await repo.syncStore(lojaId: 'loja-sec', apiClient: api);
 
     // 1. Correspondencia de secao tematica tolerante a acentos e similares mapeados
-    final sectionMatch = await repo.findMatchingSection(
-      lojaId: 'loja-sec',
-      categoria: 'Laticinios',
+    final cachedSecStore = await repo.getCachedStore('loja-sec');
+    final sectionMatch = findMatchingSectionInDocument(
+      cachedSecStore!.planta.documento,
+      'Laticinios',
     );
     expect(sectionMatch?.sectionId, 'sec-lat');
     expect(sectionMatch?.sectionNome, 'Laticínios');
     expect(sectionMatch?.center.x, closeTo(10.0, 1e-6));
     expect(sectionMatch?.center.y, closeTo(5.0, 1e-6));
 
-    final noSection = await repo.findMatchingSection(
-      lojaId: 'loja-sec',
-      categoria: 'Especiarias',
+    final noSection = findMatchingSectionInDocument(
+      cachedSecStore.planta.documento,
+      'Especiarias',
     );
     expect(noSection, isNull);
 

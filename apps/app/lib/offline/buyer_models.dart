@@ -4,16 +4,6 @@ import 'package:planta_core/planta_core.dart';
 
 import '../alocacoes/alocacoes_models.dart';
 
-class StoreSyncException implements Exception {
-  const StoreSyncException({required this.statusCode, required this.message});
-
-  final int statusCode;
-  final String message;
-
-  @override
-  String toString() => 'StoreSyncException($statusCode): $message';
-}
-
 class PublicStoreSummary {
   const PublicStoreSummary({
     required this.lojaId,
@@ -117,21 +107,6 @@ class StoreManifest {
       updatedAt: json['updated_at'] as String,
     );
   }
-
-  Map<String, dynamic> toJson() => {
-        'loja_id': lojaId,
-        'rede_id': redeId,
-        'rede_nome': redeNome,
-        'rede_slug': redeSlug,
-        'loja_codigo': lojaCodigo,
-        'loja_nome': lojaNome,
-        'latitude': latitude,
-        'longitude': longitude,
-        'versao_planta': versaoPlanta,
-        'versao_catalogo': versaoCatalogo,
-        'hash_planta': hashPlanta,
-        'updated_at': updatedAt,
-      };
 }
 
 class PublicPosicao {
@@ -283,18 +258,6 @@ class BuyerAlocacao {
       dica: json['dica'] as String?,
     );
   }
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'posicao_id': posicaoId,
-        'posicao_codigo': posicaoCodigo,
-        'corredor': corredor,
-        'lado': lado,
-        'secao_id': secaoId,
-        'secao_nome': secaoNome,
-        'tipo': tipo.wireName,
-        'dica': dica,
-      };
 }
 
 class BuyerProduto {
@@ -322,14 +285,6 @@ class BuyerProduto {
   final String? miniaturaUrl;
   final List<BuyerAlocacao> alocacoes;
 
-  BuyerAlocacao? get primaryAlocacao {
-    if (alocacoes.isEmpty) return null;
-    for (final a in alocacoes) {
-      if (a.tipo == AlocacaoTipo.principal) return a;
-    }
-    return alocacoes.first;
-  }
-
   factory BuyerProduto.fromJson(Map<String, dynamic> json) {
     return BuyerProduto(
       id: json['id'] as String,
@@ -353,19 +308,6 @@ class BuyerProduto {
       ],
     );
   }
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'codigo_interno': codigoInterno,
-        'nome': nome,
-        'marca': marca,
-        'categoria': categoria,
-        'sinonimos': sinonimos,
-        'eans': eans,
-        'foto_url': fotoUrl,
-        'miniatura_url': miniaturaUrl,
-        'alocacoes': [for (final a in alocacoes) a.toJson()],
-      };
 }
 
 class CatalogoSnapshotPayload {

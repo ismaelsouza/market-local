@@ -7,108 +7,73 @@ import 'package:wayfinder_app/navigation/native_ar_camera_view.dart';
 import 'package:wayfinder_app/navigation/navigation_2d_screen.dart';
 import 'package:wayfinder_app/navigation/platform_spatial_tracker.dart';
 import 'package:wayfinder_app/offline/buyer_models.dart';
-import 'package:wayfinder_app/offline/buyer_sync_api_client.dart';
 import 'package:wayfinder_app/offline/store_local_repository.dart';
 
-class _ChannelTestApiStub implements BuyerSyncApiClient {
-  @override
-  Future<List<PublicStoreSummary>> listStores({
-    double? lat,
-    double? lon,
-    String? query,
-  }) async =>
-      const [];
+import 'support/fake_buyer_sync_api_client.dart';
 
-  @override
-  Future<StoreManifest> getManifest({required String lojaId}) async =>
-      StoreManifest(
-        lojaId: lojaId,
-        redeId: 'rede-1',
-        redeNome: 'Rede Horizonte',
-        redeSlug: 'rede-horizonte',
-        lojaCodigo: 'LJ-01',
-        lojaNome: 'Centro',
-        versaoPlanta: 1,
-        versaoCatalogo: 1,
-        hashPlanta: 'h_pc'.padRight(64, '0'),
-        updatedAt: '2026-11-30T15:00:00.000Z',
-      );
-
-  @override
-  Future<PlantaSnapshotPayload> getPlantaSnapshot({
-    required String lojaId,
-  }) async =>
-      const PlantaSnapshotPayload(
-        lojaId: 'loja-pc',
-        redeId: 'rede-1',
-        versaoPlanta: 1,
-        hashPlanta: 'h_pc000000000000000000000000000000000000000000000000000000000000',
-        documento: PlantaDocument(
-          blocks: [
-            WalkableBoundaryBlock(id: 'wb-1', x: 0, y: 0, width: 16, height: 10),
-            OpeningBlock(
-              id: 'open-ent',
-              x: 1,
-              y: 0,
-              width: 2,
-              rotation: 0,
-              kind: OpeningKind.entradaPrincipal,
-            ),
-            AnchorBlock(
-              id: 'anc-1',
-              codigo: 'ANC-01',
-              x: 2,
-              y: 2,
-              rotation: 0,
-              ativa: true,
-              tagId: 1,
-            ),
-          ],
+FakeBuyerSyncApiClient _buildChannelTestApi() {
+  final api = FakeBuyerSyncApiClient();
+  api.manifests['loja-pc'] = StoreManifest(
+    lojaId: 'loja-pc',
+    redeId: 'rede-1',
+    redeNome: 'Rede Horizonte',
+    redeSlug: 'rede-horizonte',
+    lojaCodigo: 'LJ-01',
+    lojaNome: 'Centro',
+    versaoPlanta: 1,
+    versaoCatalogo: 1,
+    hashPlanta: 'h_pc'.padRight(64, '0'),
+    updatedAt: '2026-11-30T15:00:00.000Z',
+  );
+  api.plantas['loja-pc'] = const PlantaSnapshotPayload(
+    lojaId: 'loja-pc',
+    redeId: 'rede-1',
+    versaoPlanta: 1,
+    hashPlanta: 'h_pc000000000000000000000000000000000000000000000000000000000000',
+    documento: PlantaDocument(
+      blocks: [
+        WalkableBoundaryBlock(id: 'wb-1', x: 0, y: 0, width: 16, height: 10),
+        OpeningBlock(
+          id: 'open-ent',
+          x: 1,
+          y: 0,
+          width: 2,
+          rotation: 0,
+          kind: OpeningKind.entradaPrincipal,
         ),
-        posicoes: [
-          PublicPosicao(
-            id: 'pos-1',
-            gondolaId: 'g-1',
-            codigo: 'C01-E01',
-            corredor: 'C01',
-            lado: 'esquerda',
-            x: 10,
-            y: 4,
-            paradaX: 10,
-            paradaY: 2.5,
-          ),
-        ],
-      );
-
-  @override
-  Future<CatalogoSnapshotPayload> getCatalogoSnapshot({
-    required String lojaId,
-  }) async =>
-      CatalogoSnapshotPayload(
-        lojaId: lojaId,
-        redeId: 'rede-1',
-        versaoCatalogo: 1,
-        versaoPlanta: 1,
-        produtos: const [],
-      );
-
-  @override
-  Future<({Uint8List bytes, String contentType})> downloadMedia({
-    required String relativeOrAbsoluteUrl,
-  }) async =>
-      throw Exception('sem midia');
-
-  @override
-  Future<OutboxFlushOutcome> sendOutboxEvents({
-    required String lojaId,
-    required List<OutboxEventRecord> events,
-  }) async =>
-      OutboxFlushOutcome(
-        accepted: events.length,
-        duplicates: 0,
-        rejected: 0,
-        processedKeys: [for (final e in events) e.idempotencyKey],
-      );
+        AnchorBlock(
+          id: 'anc-1',
+          codigo: 'ANC-01',
+          x: 2,
+          y: 2,
+          rotation: 0,
+          ativa: true,
+          tagId: 1,
+        ),
+      ],
+    ),
+    posicoes: [
+      PublicPosicao(
+        id: 'pos-1',
+        gondolaId: 'g-1',
+        codigo: 'C01-E01',
+        corredor: 'C01',
+        lado: 'esquerda',
+        x: 10,
+        y: 4,
+        paradaX: 10,
+        paradaY: 2.5,
+      ),
+    ],
+  );
+  api.catalogos['loja-pc'] = const CatalogoSnapshotPayload(
+    lojaId: 'loja-pc',
+    redeId: 'rede-1',
+    versaoCatalogo: 1,
+    versaoPlanta: 1,
+    produtos: [],
+  );
+  return api;
 }
 
 void main() {
@@ -229,7 +194,7 @@ void main() {
   testWidgets('Navigation2dScreen degrades cleanly to 2D canvas when PlatformSpatialTracker is unavailable', (tester) async {
     final repo = StoreLocalRepository.inMemory();
     addTearDown(repo.close);
-    final api = _ChannelTestApiStub();
+    final api = _buildChannelTestApi();
     final outcome = await repo.syncStore(lojaId: 'loja-pc', apiClient: api);
     final tracker = (await tester.runAsync(PlatformSpatialTracker.create))!;
     addTearDown(() => tracker.dispose());
@@ -352,7 +317,7 @@ void main() {
 
     final repo = StoreLocalRepository.inMemory();
     addTearDown(repo.close);
-    final api = _ChannelTestApiStub();
+    final api = _buildChannelTestApi();
     final outcome = (await tester.runAsync(
       () => repo.syncStore(lojaId: 'loja-pc', apiClient: api),
     ))!;

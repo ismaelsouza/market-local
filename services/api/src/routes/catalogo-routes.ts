@@ -1,14 +1,17 @@
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance } from "fastify";
 import * as v from "valibot";
-import type {
-  CatalogoDomainError,
-  CatalogoService,
-} from "../domain/catalogo-service.js";
-import type { Result } from "../types/result.js";
-import type { AuthHandler, TraceContextUpdater } from "./auth-routes.js";
-
-const UuidSchema = v.pipe(v.string(), v.uuid());
-const NonEmptyTextSchema = v.pipe(v.string(), v.trim(), v.minLength(1));
+import type { CatalogoService } from "../domain/catalogo-service.js";
+import {
+  CsvContentBodySchema,
+  FotoVariantSchema,
+  NonEmptyTextSchema,
+  parseUuidOrReply,
+  SearchQuerySchema,
+  sendHttpError,
+  sendHttpResult,
+  setTraceContext,
+} from "../http/route-helpers.js";
+import type { AuthHandler } from "./auth-routes.js";
 
 const UpsertProdutoBodySchema = v.object({
   codigo_interno: NonEmptyTextSchema,
@@ -26,52 +29,23 @@ const UploadFotoBodySchema = v.object({
   content_base64: v.pipe(v.string(), v.minLength(1)),
 });
 
-const CsvContentBodySchema = v.object({
-  csv_content: v.string(),
-});
-
-const ListProdutosQuerySchema = v.object({
-  q: v.optional(v.string()),
-});
-
-const FotoVariantSchema = v.picklist(["original", "miniatura"]);
-
-function sendCatalogoResult<T>(
-  reply: FastifyReply,
-  result: Result<T, CatalogoDomainError>,
-  successStatus: 200 | 201,
-): FastifyReply {
-  if (!result.success) {
-    return reply.code(result.error.statusCode).send({
-      error: result.error.message,
-      ...(result.error.code ? { code: result.error.code } : {}),
-      ...(result.error.errors ? { errors: result.error.errors } : {}),
-    });
-  }
-  return reply.code(successStatus).send(result.data);
-}
-
 export function registerCatalogoRoutes(
   app: FastifyInstance,
   catalogoService: CatalogoService,
   withAuth: AuthHandler,
-  setTraceContext: TraceContextUpdater,
 ): void {
   app.get<{ Querystring: { q?: string } }>(
     "/catalogo/produtos",
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const parsedQuery = v.safeParse(ListProdutosQuerySchema, request.query);
+        const parsedQuery = v.safeParse(SearchQuerySchema, request.query);
         if (!parsedQuery.success) {
           return reply.code(400).send({ error: "Parametro de busca invalido." });
         }
         setTraceContext(request, principal.rede_id, null);
-        const result = await catalogoService.listProdutos(
-          principal,
-          parsedQuery.output.q,
-        );
+        const result = await catalogoService.listProdutos(principal, parsedQuery.output.q);
         if (!result.success) {
-          return sendCatalogoResult(reply, result, 200);
+          return sendHttpError(reply, result.error);
         }
         return reply.code(200).send({ produtos: result.data });
       }),
@@ -81,15 +55,16 @@ export function registerCatalogoRoutes(
     "/catalogo/produtos/:produtoId",
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const parsedId = v.safeParse(UuidSchema, request.params.produtoId);
-        if (!parsedId.success) {
-          return reply.code(400).send({ error: "produtoId invalido" });
-        }
-        setTraceContext(request, principal.rede_id, null);
-        return sendCatalogoResult(
+        const produtoId = parseUuidOrReply(
           reply,
-          await catalogoService.getProduto(principal, parsedId.output),
-          200,
+          request.params.produtoId,
+          "produtoId invalido",
+        );
+        if (!produtoId) return reply;
+        setTraceContext(request, principal.rede_id, null);
+        return sendHttpResult(
+          reply,
+          await catalogoService.getProduto(principal, produtoId),
         );
       }),
   );
@@ -103,7 +78,7 @@ export function registerCatalogoRoutes(
           .send({ error: "Dados invalidos para Produto." });
       }
       setTraceContext(request, principal.rede_id, null);
-      return sendCatalogoResult(
+      return sendHttpResult(
         reply,
         await catalogoService.createProduto(principal, parsedBody.output),
         201,
@@ -115,10 +90,12 @@ export function registerCatalogoRoutes(
     "/catalogo/produtos/:produtoId",
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const parsedId = v.safeParse(UuidSchema, request.params.produtoId);
-        if (!parsedId.success) {
-          return reply.code(400).send({ error: "produtoId invalido" });
-        }
+        const produtoId = parseUuidOrReply(
+          reply,
+          request.params.produtoId,
+          "produtoId invalido",
+        );
+        if (!produtoId) return reply;
         const parsedBody = v.safeParse(UpsertProdutoBodySchema, request.body);
         if (!parsedBody.success) {
           return reply
@@ -126,14 +103,9 @@ export function registerCatalogoRoutes(
             .send({ error: "Dados invalidos para atualizar Produto." });
         }
         setTraceContext(request, principal.rede_id, null);
-        return sendCatalogoResult(
+        return sendHttpResult(
           reply,
-          await catalogoService.updateProduto(
-            principal,
-            parsedId.output,
-            parsedBody.output,
-          ),
-          200,
+          await catalogoService.updateProduto(principal, produtoId, parsedBody.output),
         );
       }),
   );
@@ -143,10 +115,12 @@ export function registerCatalogoRoutes(
     { bodyLimit: 10 * 1024 * 1024 },
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const parsedId = v.safeParse(UuidSchema, request.params.produtoId);
-        if (!parsedId.success) {
-          return reply.code(400).send({ error: "produtoId invalido" });
-        }
+        const produtoId = parseUuidOrReply(
+          reply,
+          request.params.produtoId,
+          "produtoId invalido",
+        );
+        if (!produtoId) return reply;
         const parsedBody = v.safeParse(UploadFotoBodySchema, request.body);
         if (!parsedBody.success) {
           return reply
@@ -154,14 +128,9 @@ export function registerCatalogoRoutes(
             .send({ error: "Payload de foto invalido." });
         }
         setTraceContext(request, principal.rede_id, null);
-        return sendCatalogoResult(
+        return sendHttpResult(
           reply,
-          await catalogoService.uploadFoto(
-            principal,
-            parsedId.output,
-            parsedBody.output,
-          ),
-          200,
+          await catalogoService.uploadFoto(principal, produtoId, parsedBody.output),
         );
       }),
   );
@@ -170,25 +139,24 @@ export function registerCatalogoRoutes(
     "/catalogo/produtos/:produtoId/foto/:variant",
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const parsedId = v.safeParse(UuidSchema, request.params.produtoId);
-        if (!parsedId.success) {
-          return reply.code(400).send({ error: "produtoId invalido" });
-        }
-        const parsedVariant = v.safeParse(
-          FotoVariantSchema,
-          request.params.variant,
+        const produtoId = parseUuidOrReply(
+          reply,
+          request.params.produtoId,
+          "produtoId invalido",
         );
+        if (!produtoId) return reply;
+        const parsedVariant = v.safeParse(FotoVariantSchema, request.params.variant);
         if (!parsedVariant.success) {
           return reply.code(400).send({ error: "Variante de foto invalida" });
         }
         setTraceContext(request, principal.rede_id, null);
         const result = await catalogoService.downloadFoto(
           principal,
-          parsedId.output,
+          produtoId,
           parsedVariant.output,
         );
         if (!result.success) {
-          return sendCatalogoResult(reply, result, 200);
+          return sendHttpError(reply, result.error);
         }
         return reply
           .code(200)
@@ -202,7 +170,7 @@ export function registerCatalogoRoutes(
       setTraceContext(request, principal.rede_id, null);
       const result = catalogoService.getCsvTemplate(principal);
       if (!result.success) {
-        return sendCatalogoResult(reply, result, 200);
+        return sendHttpError(reply, result.error);
       }
       return reply
         .code(200)
@@ -227,10 +195,9 @@ export function registerCatalogoRoutes(
             .send({ error: "Informe csv_content para pre-visualizacao." });
         }
         setTraceContext(request, principal.rede_id, null);
-        return sendCatalogoResult(
+        return sendHttpResult(
           reply,
           catalogoService.previewCsv(principal, parsedBody.output.csv_content),
-          200,
         );
       }),
   );
@@ -247,13 +214,12 @@ export function registerCatalogoRoutes(
             .send({ error: "Informe csv_content para confirmar importacao." });
         }
         setTraceContext(request, principal.rede_id, null);
-        return sendCatalogoResult(
+        return sendHttpResult(
           reply,
           await catalogoService.confirmCsv(
             principal,
             parsedBody.output.csv_content,
           ),
-          200,
         );
       }),
   );

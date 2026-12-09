@@ -9,14 +9,14 @@ import { err, ok, type Result } from "../types/result.js";
 import { authorizeLojaAccess } from "./loja-access.js";
 import { ADMIN_ROLES, type AdminRole, type AuthenticatedPrincipal } from "./roles.js";
 
-export type RedeRecord = {
+type RedeRecord = {
   id: string;
   nome: string;
   slug: string;
   created_at: string;
 };
 
-export type LojaRecord = {
+type LojaRecord = {
   id: string;
   rede_id: string;
   codigo: string;
@@ -26,7 +26,7 @@ export type LojaRecord = {
   created_at: string;
 };
 
-export type AdminAccountRecord = {
+type AdminAccountRecord = {
   id: string;
   email: string;
   role: AdminRole;
@@ -34,7 +34,7 @@ export type AdminAccountRecord = {
   loja_ids: string[];
 };
 
-export type DomainError = {
+type DomainError = {
   statusCode: 400 | 403 | 404 | 409;
   message: string;
 };

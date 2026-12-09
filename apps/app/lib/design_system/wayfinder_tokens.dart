@@ -26,7 +26,6 @@ abstract final class WayfinderTokens {
 
   // Estados semanticos
   static const Color statusOk = Color(0xFF0E7C55);
-  static const Color statusOkDark = Color(0xFF34D399);
   static const Color statusOkTint = Color(0xFFE6F6EF);
 
   static const Color statusWarn = Color(0xFFB54708);

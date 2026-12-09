@@ -1,19 +1,19 @@
 import { err, ok, type Result } from "../types/result.js";
 
-export type CsvDelimiter = "," | ";";
+type CsvDelimiter = "," | ";";
 
 export interface ParsedCsvRow {
   readonly line: number;
   readonly values: string[];
 }
 
-export interface ParsedCsvDocument {
+interface ParsedCsvDocument {
   readonly delimiter: CsvDelimiter;
   readonly headers: string[];
   readonly rows: ParsedCsvRow[];
 }
 
-export interface CsvParseError {
+interface CsvParseError {
   readonly line: number;
   readonly reason: string;
 }
@@ -46,7 +46,7 @@ function detectDelimiter(text: string): CsvDelimiter {
 }
 
 /** Interpreta CSV RFC-4180 preservando numeros exatos de linha para relatorio de erros. */
-export function parseCsvDocument(
+function parseCsvDocument(
   rawContent: string,
 ): Result<ParsedCsvDocument, CsvParseError> {
   const clean = rawContent.startsWith("\uFEFF")
@@ -158,5 +158,54 @@ export function parseCsvDocument(
     delimiter,
     headers,
     rows: parsedRows.slice(1),
+  });
+}
+
+type ParsedCsvTable = {
+  delimiter: CsvDelimiter;
+  headerIndex: Map<string, number>;
+  rows: ParsedCsvRow[];
+  readCell: (values: string[], col: string) => string;
+};
+
+type CsvTableFailure = {
+  totalRows: number;
+  error: CsvParseError;
+};
+
+export function parseCsvTable(
+  rawContent: string,
+  requiredHeaders: readonly string[],
+): Result<ParsedCsvTable, CsvTableFailure> {
+  const parsed = parseCsvDocument(rawContent);
+  if (!parsed.success) {
+    return err({ totalRows: 0, error: parsed.error });
+  }
+
+  const doc = parsed.data;
+  const headerIndex = new Map<string, number>();
+  doc.headers.forEach((header, idx) => {
+    headerIndex.set(header, idx);
+  });
+
+  const missingHeaders = requiredHeaders.filter((h) => !headerIndex.has(h));
+  if (missingHeaders.length > 0) {
+    return err({
+      totalRows: doc.rows.length,
+      error: {
+        line: 1,
+        reason: `Cabecalho obrigatorio ausente: ${missingHeaders.join(", ")}.`,
+      },
+    });
+  }
+
+  return ok({
+    delimiter: doc.delimiter,
+    headerIndex,
+    rows: doc.rows,
+    readCell: (values: string[], col: string): string => {
+      const idx = headerIndex.get(col);
+      return idx === undefined ? "" : (values[idx] ?? "").trim();
+    },
   });
 }

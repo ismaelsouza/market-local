@@ -70,27 +70,19 @@ class SimulatedSpatialTracker implements SpatialTracker {
   final StreamController<SpatialTrackingEvent> _controller =
       StreamController<SpatialTrackingEvent>.broadcast();
 
-  bool _running = false;
   bool _disposed = false;
-
-  bool get isRunning => _running;
 
   @override
   Stream<SpatialTrackingEvent> get events => _controller.stream;
 
   @override
-  Future<void> start() async {
-    _running = true;
-  }
+  Future<void> start() async {}
 
   @override
-  Future<void> stop() async {
-    _running = false;
-  }
+  Future<void> stop() async {}
 
   @override
   Future<void> dispose() async {
-    _running = false;
     if (!_disposed) {
       _disposed = true;
       await _controller.close();

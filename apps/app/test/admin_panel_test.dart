@@ -5,6 +5,7 @@ import 'package:wayfinder_app/admin/admin_models.dart';
 import 'package:wayfinder_app/admin/admin_panel_screen.dart';
 import 'package:wayfinder_app/admin/admin_session_controller.dart';
 import 'package:wayfinder_app/design_system/wayfinder_theme.dart';
+import 'package:wayfinder_app/shared/api_http_client.dart';
 
 class BoundaryAdminApiStub implements AdminApiClient {
   BoundaryAdminApiStub({
@@ -32,7 +33,7 @@ class BoundaryAdminApiStub implements AdminApiClient {
   void _consumeUnauthorizedInjection() {
     if (failFirstAuthorizedCallWith401) {
       failFirstAuthorizedCallWith401 = false;
-      throw const AdminApiException(401, 'Token de acesso expirado');
+      throw const ApiException(401, 'Token de acesso expirado');
     }
   }
 
@@ -47,7 +48,7 @@ class BoundaryAdminApiStub implements AdminApiClient {
   @override
   Future<AuthSession> refresh({required String refreshToken}) async {
     if (failRefreshWith401 || refreshedSession == null) {
-      throw const AdminApiException(401, 'Sessao revogada');
+      throw const ApiException(401, 'Sessao revogada');
     }
     return refreshedSession!;
   }

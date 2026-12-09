@@ -13,6 +13,7 @@ import '../planta_editor/file_downloader.dart';
 import '../planta_editor/planta_api_client.dart';
 import '../planta_editor/planta_editor_screen.dart';
 import '../planta_editor/reference_file_picker.dart';
+import '../shared/api_http_client.dart';
 import 'admin_models.dart';
 import 'admin_session_controller.dart';
 
@@ -506,12 +507,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               key: const Key('open-catalogo-btn'),
               onPressed: () {
                 final client = widget.catalogoApiClient ??
-                    HttpCatalogoApiClient(
-                      baseUrl: const String.fromEnvironment(
-                        'API_BASE_URL',
-                        defaultValue: 'http://127.0.0.1:3333',
-                      ),
-                    );
+                    HttpCatalogoApiClient(baseUrl: appApiBaseUrl);
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => CatalogoProdutosScreen(
@@ -758,12 +754,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         key: Key('open-planta-editor-${loja.id}'),
                         onPressed: () {
                           final client = widget.plantaApiClient ??
-                              HttpPlantaApiClient(
-                                baseUrl: const String.fromEnvironment(
-                                  'API_BASE_URL',
-                                  defaultValue: 'http://127.0.0.1:3333',
-                                ),
-                              );
+                              HttpPlantaApiClient(baseUrl: appApiBaseUrl);
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => PlantaEditorScreen(
@@ -783,12 +774,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         key: Key('open-alocacoes-${loja.id}'),
                         onPressed: () {
                           final client = widget.alocacoesApiClient ??
-                              HttpAlocacoesApiClient(
-                                baseUrl: const String.fromEnvironment(
-                                  'API_BASE_URL',
-                                  defaultValue: 'http://127.0.0.1:3333',
-                                ),
-                              );
+                              HttpAlocacoesApiClient(baseUrl: appApiBaseUrl);
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => AlocacoesLojaScreen(
@@ -806,14 +792,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       OutlinedButton(
                         key: Key('open-demandas-${loja.id}'),
                         onPressed: () {
-                          const apiBase = String.fromEnvironment(
-                            'API_BASE_URL',
-                            defaultValue: 'http://127.0.0.1:3333',
-                          );
                           final demClient = widget.demandasApiClient ??
-                              HttpDemandasApiClient(baseUrl: apiBase);
+                              HttpDemandasApiClient(baseUrl: appApiBaseUrl);
                           final alocClient = widget.alocacoesApiClient ??
-                              HttpAlocacoesApiClient(baseUrl: apiBase);
+                              HttpAlocacoesApiClient(baseUrl: appApiBaseUrl);
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => DemandasLojaScreen(
@@ -832,14 +814,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       ElevatedButton(
                         key: Key('open-modo-campo-${loja.id}'),
                         onPressed: () {
-                          const apiBase = String.fromEnvironment(
-                            'API_BASE_URL',
-                            defaultValue: 'http://127.0.0.1:3333',
-                          );
                           final plantaClient = widget.plantaApiClient ??
-                              HttpPlantaApiClient(baseUrl: apiBase);
+                              HttpPlantaApiClient(baseUrl: appApiBaseUrl);
                           final alocClient = widget.alocacoesApiClient ??
-                              HttpAlocacoesApiClient(baseUrl: apiBase);
+                              HttpAlocacoesApiClient(baseUrl: appApiBaseUrl);
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => ModoCampoScreen(

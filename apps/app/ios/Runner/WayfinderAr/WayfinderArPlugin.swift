@@ -10,10 +10,11 @@ final class WayfinderArPlugin: NSObject, FlutterStreamHandler {
     private var methodChannel: FlutterMethodChannel?
     private var eventChannel: FlutterEventChannel?
 
-    static func register(with registry: FlutterPluginRegistry) {
+    @discardableResult
+    static func register(with registry: FlutterPluginRegistry) -> WayfinderArPlugin? {
         let instance = WayfinderArPlugin()
         guard let registrar = registry.registrar(forPlugin: "WayfinderArPlugin") else {
-            return
+            return nil
         }
 
         let mChannel = FlutterMethodChannel(
@@ -34,14 +35,7 @@ final class WayfinderArPlugin: NSObject, FlutterStreamHandler {
             sessionManager: instance.sessionManager
         )
         registrar.register(viewFactory, withId: arViewType)
-
-        // Mantem referencia viva no processo iOS junto ao AppDelegate.
-        objc_setAssociatedObject(
-            registry,
-            Unmanaged.passUnretained(instance).toOpaque(),
-            instance,
-            .OBJC_ASSOCIATION_RETAIN_NONATOMIC
-        )
+        return instance
     }
 
     func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {

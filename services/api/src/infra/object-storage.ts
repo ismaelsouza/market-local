@@ -14,7 +14,7 @@ export type ObjectStorageConfig = {
   secretAccessKey: string;
 };
 
-export type StoredObjectPayload = {
+type StoredObjectPayload = {
   body: Uint8Array;
   contentType: string;
 };

@@ -3,6 +3,8 @@ import 'package:planta_core/planta_core.dart';
 
 import '../admin/admin_models.dart';
 import '../admin/admin_session_controller.dart';
+import '../shared/api_http_client.dart';
+import '../shared/safe_change_notifier.dart';
 import 'planta_api_client.dart';
 import 'reference_file_picker.dart';
 
@@ -16,7 +18,8 @@ class PlantaSaveOutcome {
   final int? requiresRemovalConfirmationCount;
 }
 
-class PlantaEditorController extends ChangeNotifier {
+class PlantaEditorController extends ChangeNotifier
+    with SafeChangeNotifier, BusyStateMixin {
   PlantaEditorController({
     required this.loja,
     required this.apiClient,
@@ -50,22 +53,6 @@ class PlantaEditorController extends ChangeNotifier {
   int _versaoPlanta = 0;
   bool _hasPersistedPlanta = false;
   bool _isDirty = false;
-  bool _isBusy = false;
-  bool _disposed = false;
-  String? _errorMessage;
-  String? _statusMessage;
-
-  @override
-  void dispose() {
-    _disposed = true;
-    super.dispose();
-  }
-
-  void _safeNotifyListeners() {
-    if (!_disposed) {
-      notifyListeners();
-    }
-  }
 
   PlantaDocument get document => _document;
   ReferenciaFundoCalibracao? get referenciaFundo => _referenciaFundo;
@@ -79,13 +66,8 @@ class PlantaEditorController extends ChangeNotifier {
   ValidationReport get validation => _validation;
   List<GeneratedPosicao> get posicoes => _posicoes;
   List<AnchorSuggestion> get suggestions => _suggestions;
-  List<String> get retiredAnchorCodes => _retiredAnchorCodes;
   String? get selectedBlockId => _selectedBlockId;
   int get versaoPlanta => _versaoPlanta;
-  bool get isDirty => _isDirty;
-  bool get isBusy => _isBusy;
-  String? get errorMessage => _errorMessage;
-  String? get statusMessage => _statusMessage;
 
   PlantaBlock? get selectedBlock {
     final targetId = _selectedBlockId;
@@ -121,21 +103,15 @@ class PlantaEditorController extends ChangeNotifier {
     );
   }
 
-  static bool _isUnauthorizedError(Object error) {
-    return (error is PlantaApiException && error.statusCode == 401) ||
-        (error is AdminApiException && error.statusCode == 401);
-  }
-
   Future<void> loadWorkspace() async {
-    await _runBusy(() async {
+    await runBusy(() async {
       final workspace = await sessionController.runAuthenticated(
         (token) => apiClient.getActivePlanta(
           accessToken: token,
           lojaId: loja.id,
         ),
-        isUnauthorized: _isUnauthorizedError,
       );
-      if (_disposed) return;
+      if (isDisposed) return;
       if (workspace.planta != null) {
         _applyWorkspaceRecord(
           workspace.planta!,
@@ -148,9 +124,8 @@ class PlantaEditorController extends ChangeNotifier {
               accessToken: token,
               lojaId: loja.id,
             ),
-            isUnauthorized: _isUnauthorizedError,
           );
-          if (_disposed) return;
+          if (isDisposed) return;
           if (downloaded != null) {
             _referenceBytes = downloaded.bytes;
             _referenceContentType = downloaded.contentType;
@@ -169,7 +144,7 @@ class PlantaEditorController extends ChangeNotifier {
 
   void selectBlock(String? blockId) {
     _selectedBlockId = blockId;
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   void applyParallelAislesWizard({
@@ -191,11 +166,12 @@ class PlantaEditorController extends ChangeNotifier {
         ? _document.blocks.first.id
         : null;
     _isDirty = true;
-    _errorMessage = null;
-    _statusMessage =
-        'Assistente aplicou $quantidadeCorredores corredor(es) em grade metrica.';
+    setFeedback(
+      status:
+          'Assistente aplicou $quantidadeCorredores corredor(es) em grade metrica.',
+    );
     _recomputeDerived();
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   void startRulerCalibration(PickedReferenceFile file) {
@@ -206,10 +182,11 @@ class PlantaEditorController extends ChangeNotifier {
     _rulerPointB = null;
     _referenceBytes = file.bytes;
     _referenceContentType = file.contentType;
-    _errorMessage = null;
-    _statusMessage =
-        'Clique no Ponto A e depois no Ponto B no canvas para calibrar a regua.';
-    _safeNotifyListeners();
+    setFeedback(
+      status:
+          'Clique no Ponto A e depois no Ponto B no canvas para calibrar a regua.',
+    );
+    safeNotifyListeners();
   }
 
   void recordRulerPoint(MetricPoint pxPoint) {
@@ -222,8 +199,8 @@ class PlantaEditorController extends ChangeNotifier {
       _rulerPointA = pxPoint;
       _rulerPointB = null;
     }
-    _errorMessage = null;
-    _safeNotifyListeners();
+    clearError();
+    safeNotifyListeners();
   }
 
   void cancelRulerCalibration() {
@@ -234,8 +211,8 @@ class PlantaEditorController extends ChangeNotifier {
     _referenceContentType = _previousReferenceContentType;
     _previousReferenceBytes = null;
     _previousReferenceContentType = null;
-    _statusMessage = null;
-    _safeNotifyListeners();
+    clearStatus();
+    safeNotifyListeners();
   }
 
   Future<bool> finishRulerCalibration(double distanciaMetros) async {
@@ -243,9 +220,10 @@ class PlantaEditorController extends ChangeNotifier {
     final pA = _rulerPointA;
     final pB = _rulerPointB;
     if (pending == null || pA == null || pB == null || distanciaMetros <= 0) {
-      _errorMessage =
-          'Marque dois pontos distintos (A e B) no canvas e informe uma distancia positiva em metros.';
-      _safeNotifyListeners();
+      setError(
+        'Marque dois pontos distintos (A e B) no canvas e informe uma distancia positiva em metros.',
+      );
+      safeNotifyListeners();
       return false;
     }
 
@@ -258,11 +236,11 @@ class PlantaEditorController extends ChangeNotifier {
       distanciaMetros: distanciaMetros,
     );
 
-    if (_errorMessage == null) {
+    if (errorMessage == null) {
       _pendingReferenceFile = null;
       _rulerPointA = null;
       _rulerPointB = null;
-      _safeNotifyListeners();
+      safeNotifyListeners();
       return true;
     }
     return false;
@@ -276,60 +254,63 @@ class PlantaEditorController extends ChangeNotifier {
     required MetricPoint pontoBPx,
     required double distanciaMetros,
   }) async {
-    await _runBusy(() async {
-      final metrosPorPixel = PlantaEngine.calibrateReferenceScale(
-        pontoAPx: pontoAPx,
-        pontoBPx: pontoBPx,
-        distanciaMetros: distanciaMetros,
-      );
+    await runBusy(
+      () async {
+        final metrosPorPixel = PlantaEngine.calibrateReferenceScale(
+          pontoAPx: pontoAPx,
+          pontoBPx: pontoBPx,
+          distanciaMetros: distanciaMetros,
+        );
 
-      final upload = await sessionController.runAuthenticated(
-        (token) => apiClient.uploadReferenceBackground(
-          accessToken: token,
-          lojaId: loja.id,
-          fileName: fileName,
-          contentType: contentType,
-          bytes: bytes,
-        ),
-        isUnauthorized: _isUnauthorizedError,
-      );
+        final upload = await sessionController.runAuthenticated(
+          (token) => apiClient.uploadReferenceBackground(
+            accessToken: token,
+            lojaId: loja.id,
+            fileName: fileName,
+            contentType: contentType,
+            bytes: bytes,
+          ),
+        );
 
-      final calibrated = ReferenciaFundoCalibracao(
-        storageKey: upload.storageKey,
-        fileName: upload.fileName,
-        contentType: upload.contentType,
-        pontoAPx: pontoAPx,
-        pontoBPx: pontoBPx,
-        distanciaMetros: distanciaMetros,
-        metrosPorPixel: metrosPorPixel,
-      );
+        final calibrated = ReferenciaFundoCalibracao(
+          storageKey: upload.storageKey,
+          fileName: upload.fileName,
+          contentType: upload.contentType,
+          pontoAPx: pontoAPx,
+          pontoBPx: pontoBPx,
+          distanciaMetros: distanciaMetros,
+          metrosPorPixel: metrosPorPixel,
+        );
 
-      final saved = await sessionController.runAuthenticated(
-        (token) => apiClient.saveDraft(
-          accessToken: token,
-          lojaId: loja.id,
-          rascunho: _document,
-          referenciaFundo: calibrated,
-        ),
-        isUnauthorized: _isUnauthorizedError,
-      );
+        final saved = await sessionController.runAuthenticated(
+          (token) => apiClient.saveDraft(
+            accessToken: token,
+            lojaId: loja.id,
+            rascunho: _document,
+            referenciaFundo: calibrated,
+          ),
+        );
 
-      _applyWorkspaceRecord(
-        saved.planta,
-        _versoes,
-        retiredAnchorCodes: saved.retiredAnchorCodes,
-      );
-      _referenciaFundo = saved.planta.referenciaFundo ?? calibrated;
-      _referenceBytes = bytes;
-      _referenceContentType = upload.contentType;
-      _previousReferenceBytes = null;
-      _previousReferenceContentType = null;
-      _pendingReferenceFile = null;
-      _rulerPointA = null;
-      _rulerPointB = null;
-      _statusMessage =
-          'Referencia calibrada (${metrosPorPixel.toStringAsFixed(4)} m/px).';
-    });
+        _applyWorkspaceRecord(
+          saved.planta,
+          _versoes,
+          retiredAnchorCodes: saved.retiredAnchorCodes,
+        );
+        _referenciaFundo = saved.planta.referenciaFundo ?? calibrated;
+        _referenceBytes = bytes;
+        _referenceContentType = upload.contentType;
+        _previousReferenceBytes = null;
+        _previousReferenceContentType = null;
+        _pendingReferenceFile = null;
+        _rulerPointA = null;
+        _rulerPointB = null;
+        setFeedback(
+          status:
+              'Referencia calibrada (${metrosPorPixel.toStringAsFixed(4)} m/px).',
+        );
+      },
+      catchArgumentError: true,
+    );
   }
 
   void addBlock(PlantaBlockType type) {
@@ -389,9 +370,9 @@ class PlantaEditorController extends ChangeNotifier {
     _document = _document.copyWith(blocks: [..._document.blocks, snapped]);
     _selectedBlockId = snapped.id;
     _isDirty = true;
-    _errorMessage = null;
+    clearError();
     _recomputeDerived();
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   int _nextBlockSequence() {
@@ -441,16 +422,15 @@ class PlantaEditorController extends ChangeNotifier {
     _document = _document.copyWith(blocks: [..._document.blocks, snapped]);
     _selectedBlockId = snapped.id;
     _isDirty = true;
-    _errorMessage = null;
-    _statusMessage = 'Ancora ${snapped.codigo} adicionada.';
+    setFeedback(status: 'Ancora ${snapped.codigo} adicionada.');
     _recomputeDerived();
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   Future<void> deactivateSelectedAnchor() async {
     final target = selectedBlock;
     if (target is! AnchorBlock) return;
-    await _runBusy(() async {
+    await runBusy(() async {
       if (!_hasPersistedPlanta || _isDirty) {
         final saved = await sessionController.runAuthenticated(
           (token) => apiClient.saveDraft(
@@ -459,7 +439,6 @@ class PlantaEditorController extends ChangeNotifier {
             rascunho: _document,
             referenciaFundo: _referenciaFundo,
           ),
-          isUnauthorized: _isUnauthorizedError,
         );
         _applyWorkspaceRecord(
           saved.planta,
@@ -474,47 +453,46 @@ class PlantaEditorController extends ChangeNotifier {
           lojaId: loja.id,
           anchorId: target.id,
         ),
-        isUnauthorized: _isUnauthorizedError,
       );
       _applyWorkspaceRecord(
         result.planta,
         _versoes,
         retiredAnchorCodes: result.retiredAnchorCodes,
       );
-      _statusMessage =
-          'Ancora ${target.codigo} desativada (codigo reservado permanentemente).';
+      setFeedback(
+        status:
+            'Ancora ${target.codigo} desativada (codigo reservado permanentemente).',
+      );
     });
   }
 
-  Future<DownloadedReferenceFile?> fetchAnchorsPdf({
+  Future<DownloadedFile?> fetchAnchorsPdf({
     List<String>? anchorIds,
   }) async {
-    DownloadedReferenceFile? file;
-    await _runBusy(() async {
+    DownloadedFile? file;
+    await runBusy(() async {
       file = await sessionController.runAuthenticated(
         (token) => apiClient.downloadAnchorsPdf(
           accessToken: token,
           lojaId: loja.id,
           anchorIds: anchorIds,
         ),
-        isUnauthorized: _isUnauthorizedError,
       );
-      _statusMessage = 'PDF de Ancoras A4 pronto.';
+      setFeedback(status: 'PDF de Ancoras A4 pronto.');
     });
     return file;
   }
 
-  Future<DownloadedReferenceFile?> fetchEntryPosterPdf() async {
-    DownloadedReferenceFile? file;
-    await _runBusy(() async {
+  Future<DownloadedFile?> fetchEntryPosterPdf() async {
+    DownloadedFile? file;
+    await runBusy(() async {
       file = await sessionController.runAuthenticated(
         (token) => apiClient.downloadEntryPosterPdf(
           accessToken: token,
           lojaId: loja.id,
         ),
-        isUnauthorized: _isUnauthorizedError,
       );
-      _statusMessage = 'Cartaz QR de entrada A4 pronto.';
+      setFeedback(status: 'Cartaz QR de entrada A4 pronto.');
     });
     return file;
   }
@@ -551,9 +529,9 @@ class PlantaEditorController extends ChangeNotifier {
       ],
     );
     _isDirty = true;
-    _errorMessage = null;
+    clearError();
     _recomputeDerived();
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   void removeBlock(String blockId) {
@@ -564,9 +542,9 @@ class PlantaEditorController extends ChangeNotifier {
       _selectedBlockId = null;
     }
     _isDirty = true;
-    _errorMessage = null;
+    clearError();
     _recomputeDerived();
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   void updateGeorreferenciamento(GeorreferenciamentoAfim? georef) {
@@ -574,21 +552,20 @@ class PlantaEditorController extends ChangeNotifier {
         ? _document.copyWith(clearGeorreferenciamento: true)
         : _document.copyWith(georreferenciamento: georef);
     _isDirty = true;
-    _errorMessage = null;
+    clearError();
     _recomputeDerived();
-    _safeNotifyListeners();
+    safeNotifyListeners();
   }
 
   Future<int?> previewPosicaoRemovalImpact(List<String> posicaoIds) async {
     int? count;
-    await _runBusy(() async {
+    await runBusy(() async {
       final impact = await sessionController.runAuthenticated(
         (token) => apiClient.checkPosicoesImpact(
           accessToken: token,
           lojaId: loja.id,
           posicaoIds: posicaoIds,
         ),
-        isUnauthorized: _isUnauthorizedError,
       );
       count = impact.impactedProdutosCount;
     });
@@ -617,45 +594,53 @@ class PlantaEditorController extends ChangeNotifier {
       _document = previousDoc;
       _isDirty = previousDirty;
       _recomputeDerived();
-      _safeNotifyListeners();
+      safeNotifyListeners();
       return false;
     }
     return true;
+  }
+
+  Future<PlantaSaveOutcome> _saveDraftInternal({
+    required bool confirmarRemocaoPosicoes,
+  }) async {
+    try {
+      final saved = await sessionController.runAuthenticated(
+        (token) => apiClient.saveDraft(
+          accessToken: token,
+          lojaId: loja.id,
+          rascunho: _document,
+          referenciaFundo: _referenciaFundo,
+          confirmarRemocaoPosicoes: confirmarRemocaoPosicoes,
+        ),
+      );
+      _applyWorkspaceRecord(
+        saved.planta,
+        _versoes,
+        retiredAnchorCodes: saved.retiredAnchorCodes,
+      );
+      return const PlantaSaveOutcome(succeeded: true);
+    } on ApiException catch (e) {
+      if (e.statusCode == 409 &&
+          e.code == 'POSICAO_REMOVAL_CONFIRMATION_REQUIRED') {
+        return PlantaSaveOutcome(
+          succeeded: false,
+          requiresRemovalConfirmationCount: e.impactedProdutosCount ?? 0,
+        );
+      }
+      rethrow;
+    }
   }
 
   Future<PlantaSaveOutcome> saveDraft({
     bool confirmarRemocaoPosicoes = false,
   }) async {
     PlantaSaveOutcome outcome = const PlantaSaveOutcome(succeeded: false);
-    await _runBusy(() async {
-      try {
-        final saved = await sessionController.runAuthenticated(
-          (token) => apiClient.saveDraft(
-            accessToken: token,
-            lojaId: loja.id,
-            rascunho: _document,
-            referenciaFundo: _referenciaFundo,
-            confirmarRemocaoPosicoes: confirmarRemocaoPosicoes,
-          ),
-          isUnauthorized: _isUnauthorizedError,
-        );
-        _applyWorkspaceRecord(
-          saved.planta,
-          _versoes,
-          retiredAnchorCodes: saved.retiredAnchorCodes,
-        );
-        _statusMessage = 'Rascunho da Planta salvo.';
-        outcome = const PlantaSaveOutcome(succeeded: true);
-      } on PlantaApiException catch (e) {
-        if (e.statusCode == 409 &&
-            e.code == 'POSICAO_REMOVAL_CONFIRMATION_REQUIRED') {
-          outcome = PlantaSaveOutcome(
-            succeeded: false,
-            requiresRemovalConfirmationCount: e.impactedProdutosCount ?? 0,
-          );
-          return;
-        }
-        rethrow;
+    await runBusy(() async {
+      outcome = await _saveDraftInternal(
+        confirmarRemocaoPosicoes: confirmarRemocaoPosicoes,
+      );
+      if (outcome.succeeded) {
+        setFeedback(status: 'Rascunho da Planta salvo.');
       }
     });
     return outcome;
@@ -665,40 +650,20 @@ class PlantaEditorController extends ChangeNotifier {
     bool confirmarRemocaoPosicoes = false,
   }) async {
     if (!_validation.canPublish) {
-      _errorMessage = 'Corrija os bloqueios topologicos antes de publicar.';
-      _safeNotifyListeners();
+      setError('Corrija os bloqueios topologicos antes de publicar.');
+      safeNotifyListeners();
       return const PlantaSaveOutcome(succeeded: false);
     }
 
     PlantaSaveOutcome outcome = const PlantaSaveOutcome(succeeded: false);
-    await _runBusy(() async {
+    await runBusy(() async {
       if (_isDirty || !_hasPersistedPlanta) {
-        try {
-          final saved = await sessionController.runAuthenticated(
-            (token) => apiClient.saveDraft(
-              accessToken: token,
-              lojaId: loja.id,
-              rascunho: _document,
-              referenciaFundo: _referenciaFundo,
-              confirmarRemocaoPosicoes: confirmarRemocaoPosicoes,
-            ),
-            isUnauthorized: _isUnauthorizedError,
-          );
-          _applyWorkspaceRecord(
-            saved.planta,
-            _versoes,
-            retiredAnchorCodes: saved.retiredAnchorCodes,
-          );
-        } on PlantaApiException catch (e) {
-          if (e.statusCode == 409 &&
-              e.code == 'POSICAO_REMOVAL_CONFIRMATION_REQUIRED') {
-            outcome = PlantaSaveOutcome(
-              succeeded: false,
-              requiresRemovalConfirmationCount: e.impactedProdutosCount ?? 0,
-            );
-            return;
-          }
-          rethrow;
+        final draftOutcome = await _saveDraftInternal(
+          confirmarRemocaoPosicoes: confirmarRemocaoPosicoes,
+        );
+        if (!draftOutcome.succeeded) {
+          outcome = draftOutcome;
+          return;
         }
       }
 
@@ -707,7 +672,6 @@ class PlantaEditorController extends ChangeNotifier {
           accessToken: token,
           lojaId: loja.id,
         ),
-        isUnauthorized: _isUnauthorizedError,
       );
       if (workspace.planta != null) {
         _applyWorkspaceRecord(
@@ -715,8 +679,10 @@ class PlantaEditorController extends ChangeNotifier {
           workspace.versoes,
           retiredAnchorCodes: workspace.retiredAnchorCodes,
         );
-        _statusMessage =
-            'Planta publicada na versao_planta ${workspace.planta!.versaoPlanta}.';
+        setFeedback(
+          status:
+              'Planta publicada na versao_planta ${workspace.planta!.versaoPlanta}.',
+        );
       }
       outcome = const PlantaSaveOutcome(succeeded: true);
     });
@@ -724,14 +690,13 @@ class PlantaEditorController extends ChangeNotifier {
   }
 
   Future<void> rollbackTo(int versao) async {
-    await _runBusy(() async {
+    await runBusy(() async {
       final workspace = await sessionController.runAuthenticated(
         (token) => apiClient.rollbackToVersion(
           accessToken: token,
           lojaId: loja.id,
           versao: versao,
         ),
-        isUnauthorized: _isUnauthorizedError,
       );
       if (workspace.planta != null) {
         _applyWorkspaceRecord(
@@ -739,8 +704,10 @@ class PlantaEditorController extends ChangeNotifier {
           workspace.versoes,
           retiredAnchorCodes: workspace.retiredAnchorCodes,
         );
-        _statusMessage =
-            'Rollback para versao $versao concluido (versao_planta ${workspace.planta!.versaoPlanta}).';
+        setFeedback(
+          status:
+              'Rollback para versao $versao concluido (versao_planta ${workspace.planta!.versaoPlanta}).',
+        );
       }
     });
   }
@@ -770,24 +737,5 @@ class PlantaEditorController extends ChangeNotifier {
     _validation = PlantaValidator.validate(_document);
     _posicoes = PlantaEngine.generatePosicoes(_document);
     _suggestions = PlantaEngine.suggestAnchors(_document);
-  }
-
-  Future<void> _runBusy(Future<void> Function() action) async {
-    _isBusy = true;
-    _errorMessage = null;
-    _statusMessage = null;
-    _safeNotifyListeners();
-    try {
-      await action();
-    } on PlantaApiException catch (e) {
-      _errorMessage = e.message;
-    } on AdminApiException catch (e) {
-      _errorMessage = e.message;
-    } on ArgumentError catch (e) {
-      _errorMessage = '${e.message}';
-    } finally {
-      _isBusy = false;
-      _safeNotifyListeners();
-    }
   }
 }

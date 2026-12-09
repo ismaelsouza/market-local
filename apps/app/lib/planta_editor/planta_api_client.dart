@@ -4,22 +4,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:planta_core/planta_core.dart';
 
-class PlantaApiException implements Exception {
-  const PlantaApiException(
-    this.statusCode,
-    this.message, {
-    this.code,
-    this.impactedProdutosCount,
-  });
-
-  final int statusCode;
-  final String message;
-  final String? code;
-  final int? impactedProdutosCount;
-
-  @override
-  String toString() => 'PlantaApiException($statusCode): $message';
-}
+import '../shared/api_http_client.dart';
 
 class PlantaRecord {
   const PlantaRecord({
@@ -73,7 +58,6 @@ class PlantaVersaoSummary {
     required this.id,
     required this.plantaId,
     required this.versaoPlanta,
-    this.publicadaPor,
     required this.publicadaEm,
   });
 
@@ -82,7 +66,6 @@ class PlantaVersaoSummary {
       id: json['id'] as String,
       plantaId: json['planta_id'] as String,
       versaoPlanta: (json['versao_planta'] as num).toInt(),
-      publicadaPor: json['publicada_por'] as String?,
       publicadaEm: json['publicada_em'] as String,
     );
   }
@@ -90,7 +73,6 @@ class PlantaVersaoSummary {
   final String id;
   final String plantaId;
   final int versaoPlanta;
-  final String? publicadaPor;
   final String publicadaEm;
 }
 
@@ -120,35 +102,16 @@ class PlantaWorkspace {
   final List<String> retiredAnchorCodes;
 }
 
-class AnchorDeactivateResult {
-  const AnchorDeactivateResult({
-    required this.planta,
-    required this.retiredAnchorCodes,
-  });
-
-  factory AnchorDeactivateResult.fromJson(Map<String, dynamic> json) {
-    final rawRetired =
-        json['retired_anchor_codes'] as List<dynamic>? ?? const [];
-    return AnchorDeactivateResult(
-      planta: PlantaRecord.fromJson(json['planta'] as Map<String, dynamic>),
-      retiredAnchorCodes: rawRetired.map((e) => e as String).toList(),
-    );
-  }
-
-  final PlantaRecord planta;
-  final List<String> retiredAnchorCodes;
-}
-
-class PlantaDraftSaveResult {
-  const PlantaDraftSaveResult({
+class PlantaMutationResult {
+  const PlantaMutationResult({
     required this.planta,
     this.retiredAnchorCodes = const [],
   });
 
-  factory PlantaDraftSaveResult.fromJson(Map<String, dynamic> json) {
+  factory PlantaMutationResult.fromJson(Map<String, dynamic> json) {
     final rawRetired =
         json['retired_anchor_codes'] as List<dynamic>? ?? const [];
-    return PlantaDraftSaveResult(
+    return PlantaMutationResult(
       planta: PlantaRecord.fromJson(json['planta'] as Map<String, dynamic>),
       retiredAnchorCodes: rawRetired.map((e) => e as String).toList(),
     );
@@ -200,23 +163,13 @@ class ReferenceUploadResult {
   final int sizeBytes;
 }
 
-class DownloadedReferenceFile {
-  const DownloadedReferenceFile({
-    required this.bytes,
-    required this.contentType,
-  });
-
-  final Uint8List bytes;
-  final String contentType;
-}
-
 abstract interface class PlantaApiClient {
   Future<PlantaWorkspace> getActivePlanta({
     required String accessToken,
     required String lojaId,
   });
 
-  Future<PlantaDraftSaveResult> saveDraft({
+  Future<PlantaMutationResult> saveDraft({
     required String accessToken,
     required String lojaId,
     required PlantaDocument rascunho,
@@ -238,7 +191,7 @@ abstract interface class PlantaApiClient {
     required Uint8List bytes,
   });
 
-  Future<DownloadedReferenceFile?> downloadReferenceBackground({
+  Future<DownloadedFile?> downloadReferenceBackground({
     required String accessToken,
     required String lojaId,
   });
@@ -254,19 +207,19 @@ abstract interface class PlantaApiClient {
     required int versao,
   });
 
-  Future<AnchorDeactivateResult> deactivateAnchor({
+  Future<PlantaMutationResult> deactivateAnchor({
     required String accessToken,
     required String lojaId,
     required String anchorId,
   });
 
-  Future<DownloadedReferenceFile> downloadAnchorsPdf({
+  Future<DownloadedFile> downloadAnchorsPdf({
     required String accessToken,
     required String lojaId,
     List<String>? anchorIds,
   });
 
-  Future<DownloadedReferenceFile> downloadEntryPosterPdf({
+  Future<DownloadedFile> downloadEntryPosterPdf({
     required String accessToken,
     required String lojaId,
   });
@@ -276,64 +229,16 @@ class HttpPlantaApiClient implements PlantaApiClient {
   HttpPlantaApiClient({
     required String baseUrl,
     http.Client? httpClient,
-  })  : _baseUrl = baseUrl.endsWith('/')
-            ? baseUrl.substring(0, baseUrl.length - 1)
-            : baseUrl,
-        _client = httpClient ?? http.Client();
+  }) : _http = ApiHttpClient(baseUrl: baseUrl, httpClient: httpClient);
 
-  final String _baseUrl;
-  final http.Client _client;
-
-  Future<Map<String, dynamic>> _sendJson(
-    String method,
-    String path, {
-    required String accessToken,
-    Map<String, dynamic>? body,
-  }) async {
-    final uri = Uri.parse('$_baseUrl$path');
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer $accessToken',
-    };
-    final encoded = body != null ? jsonEncode(body) : null;
-
-    final http.Response response;
-    switch (method) {
-      case 'GET':
-        response = await _client.get(uri, headers: headers);
-      case 'POST':
-        response = await _client.post(uri, headers: headers, body: encoded);
-      case 'PUT':
-        response = await _client.put(uri, headers: headers, body: encoded);
-      default:
-        throw UnsupportedError('Metodo HTTP nao suportado: $method');
-    }
-
-    final decoded =
-        response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.body);
-    final map = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final message = map['error'] is String
-          ? map['error'] as String
-          : 'Erro HTTP ${response.statusCode}';
-      throw PlantaApiException(
-        response.statusCode,
-        message,
-        code: map['code'] as String?,
-        impactedProdutosCount: (map['impacted_produtos_count'] as num?)?.toInt(),
-      );
-    }
-
-    return map;
-  }
+  final ApiHttpClient _http;
 
   @override
   Future<PlantaWorkspace> getActivePlanta({
     required String accessToken,
     required String lojaId,
   }) async {
-    final data = await _sendJson(
+    final data = await _http.sendJsonMap(
       'GET',
       '/lojas/$lojaId/planta',
       accessToken: accessToken,
@@ -342,14 +247,14 @@ class HttpPlantaApiClient implements PlantaApiClient {
   }
 
   @override
-  Future<PlantaDraftSaveResult> saveDraft({
+  Future<PlantaMutationResult> saveDraft({
     required String accessToken,
     required String lojaId,
     required PlantaDocument rascunho,
     ReferenciaFundoCalibracao? referenciaFundo,
     bool confirmarRemocaoPosicoes = false,
   }) async {
-    final data = await _sendJson(
+    final data = await _http.sendJsonMap(
       'PUT',
       '/lojas/$lojaId/planta/rascunho',
       accessToken: accessToken,
@@ -360,7 +265,7 @@ class HttpPlantaApiClient implements PlantaApiClient {
         if (confirmarRemocaoPosicoes) 'confirmar_remocao_posicoes': true,
       },
     );
-    return PlantaDraftSaveResult.fromJson(data);
+    return PlantaMutationResult.fromJson(data);
   }
 
   @override
@@ -369,7 +274,7 @@ class HttpPlantaApiClient implements PlantaApiClient {
     required String lojaId,
     required List<String> posicaoIds,
   }) async {
-    final data = await _sendJson(
+    final data = await _http.sendJsonMap(
       'POST',
       '/lojas/$lojaId/planta/posicoes/impacto',
       accessToken: accessToken,
@@ -386,7 +291,7 @@ class HttpPlantaApiClient implements PlantaApiClient {
     required String contentType,
     required Uint8List bytes,
   }) async {
-    final data = await _sendJson(
+    final data = await _http.sendJsonMap(
       'POST',
       '/lojas/$lojaId/planta/referencia-fundo',
       accessToken: accessToken,
@@ -399,50 +304,14 @@ class HttpPlantaApiClient implements PlantaApiClient {
     return ReferenceUploadResult.fromJson(data);
   }
 
-  Future<DownloadedReferenceFile?> _downloadBytes({
-    required String path,
-    required String accessToken,
-    bool returnNullOn404 = false,
-  }) async {
-    final uri = Uri.parse('$_baseUrl$path');
-    final response = await _client.get(
-      uri,
-      headers: {'Authorization': 'Bearer $accessToken'},
-    );
-    if (returnNullOn404 && response.statusCode == 404) {
-      return null;
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      String message = 'Erro HTTP ${response.statusCode}';
-      if (response.body.isNotEmpty) {
-        try {
-          final decoded = jsonDecode(response.body);
-          if (decoded is Map<String, dynamic> && decoded['error'] is String) {
-            message = decoded['error'] as String;
-          }
-        } on FormatException catch (_) {
-          message = 'Erro HTTP ${response.statusCode}';
-        }
-      }
-      throw PlantaApiException(response.statusCode, message);
-    }
-    final contentType =
-        response.headers['content-type'] ?? 'application/octet-stream';
-    return DownloadedReferenceFile(
-      bytes: response.bodyBytes,
-      contentType: contentType,
-    );
-  }
-
   @override
-  Future<DownloadedReferenceFile?> downloadReferenceBackground({
+  Future<DownloadedFile?> downloadReferenceBackground({
     required String accessToken,
     required String lojaId,
   }) =>
-      _downloadBytes(
-        path: '/lojas/$lojaId/planta/referencia-fundo',
+      _http.downloadOptionalFile(
+        '/lojas/$lojaId/planta/referencia-fundo',
         accessToken: accessToken,
-        returnNullOn404: true,
       );
 
   @override
@@ -450,7 +319,7 @@ class HttpPlantaApiClient implements PlantaApiClient {
     required String accessToken,
     required String lojaId,
   }) async {
-    final data = await _sendJson(
+    final data = await _http.sendJsonMap(
       'POST',
       '/lojas/$lojaId/planta/publicar',
       accessToken: accessToken,
@@ -464,7 +333,7 @@ class HttpPlantaApiClient implements PlantaApiClient {
     required String lojaId,
     required int versao,
   }) async {
-    final data = await _sendJson(
+    final data = await _http.sendJsonMap(
       'POST',
       '/lojas/$lojaId/planta/rollback/$versao',
       accessToken: accessToken,
@@ -473,44 +342,40 @@ class HttpPlantaApiClient implements PlantaApiClient {
   }
 
   @override
-  Future<AnchorDeactivateResult> deactivateAnchor({
+  Future<PlantaMutationResult> deactivateAnchor({
     required String accessToken,
     required String lojaId,
     required String anchorId,
   }) async {
-    final data = await _sendJson(
+    final data = await _http.sendJsonMap(
       'POST',
       '/lojas/$lojaId/planta/ancoras/$anchorId/desativar',
       accessToken: accessToken,
     );
-    return AnchorDeactivateResult.fromJson(data);
+    return PlantaMutationResult.fromJson(data);
   }
 
   @override
-  Future<DownloadedReferenceFile> downloadAnchorsPdf({
+  Future<DownloadedFile> downloadAnchorsPdf({
     required String accessToken,
     required String lojaId,
     List<String>? anchorIds,
-  }) async {
-    final query = (anchorIds != null && anchorIds.isNotEmpty)
-        ? '?anchor_ids=${anchorIds.map(Uri.encodeQueryComponent).join(',')}'
-        : '';
-    final file = await _downloadBytes(
-      path: '/lojas/$lojaId/planta/ancoras/pdf$query',
-      accessToken: accessToken,
-    );
-    return file!;
-  }
+  }) =>
+      _http.downloadFile(
+        '/lojas/$lojaId/planta/ancoras/pdf',
+        accessToken: accessToken,
+        query: (anchorIds != null && anchorIds.isNotEmpty)
+            ? {'anchor_ids': anchorIds.join(',')}
+            : null,
+      );
 
   @override
-  Future<DownloadedReferenceFile> downloadEntryPosterPdf({
+  Future<DownloadedFile> downloadEntryPosterPdf({
     required String accessToken,
     required String lojaId,
-  }) async {
-    final file = await _downloadBytes(
-      path: '/lojas/$lojaId/cartaz-entrada/pdf',
-      accessToken: accessToken,
-    );
-    return file!;
-  }
+  }) =>
+      _http.downloadFile(
+        '/lojas/$lojaId/cartaz-entrada/pdf',
+        accessToken: accessToken,
+      );
 }

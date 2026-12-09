@@ -1,6 +1,6 @@
 import * as v from "valibot";
 
-export const GRID_STEP_METERS = 0.25;
+const GRID_STEP_METERS = 0.25;
 const CORRIDOR_STOP_OFFSET_METERS = 0.5;
 const MIN_BLOCKING_CORRIDOR_METERS = 0.9;
 const MIN_RECOMMENDED_CORRIDOR_METERS = 1.4;
@@ -14,13 +14,13 @@ const OrthogonalAngleSchema = v.pipe(
   v.check((deg) => deg % 90 === 0, "Rotacao deve ser multiplo de 90 graus"),
 );
 
-export const GeorreferenciamentoSchema = v.object({
+const GeorreferenciamentoSchema = v.object({
   latitude: v.pipe(v.number(), v.minValue(-90), v.maxValue(90)),
   longitude: v.pipe(v.number(), v.minValue(-180), v.maxValue(180)),
   azimute: v.pipe(v.number(), v.minValue(0), v.ltValue(360)),
 });
 
-export const MetricPointSchema = v.object({
+const MetricPointSchema = v.object({
   x: v.number(),
   y: v.number(),
 });
@@ -115,7 +115,7 @@ const AnchorBlockSchema = v.object({
   label: v.optional(v.string()),
 });
 
-export const PlantaBlockSchema = v.variant("type", [
+const PlantaBlockSchema = v.variant("type", [
   WalkableBoundaryBlockSchema,
   OpeningBlockSchema,
   GondolaRunBlockSchema,
@@ -130,18 +130,18 @@ export const PlantaDocumentSchema = v.object({
   georreferenciamento: v.optional(v.nullable(GeorreferenciamentoSchema)),
 });
 
-export type MetricPoint = v.InferOutput<typeof MetricPointSchema>;
+type MetricPoint = v.InferOutput<typeof MetricPointSchema>;
 export type GeorreferenciamentoAfim = v.InferOutput<typeof GeorreferenciamentoSchema>;
 export type ReferenciaFundoCalibracao = v.InferOutput<typeof ReferenciaFundoSchema>;
-export type PlantaBlock = v.InferOutput<typeof PlantaBlockSchema>;
-export type WalkableBoundaryBlock = v.InferOutput<typeof WalkableBoundaryBlockSchema>;
-export type OpeningBlock = v.InferOutput<typeof OpeningBlockSchema>;
-export type GondolaRunBlock = v.InferOutput<typeof GondolaRunBlockSchema>;
-export type FixtureBlock = v.InferOutput<typeof FixtureBlockSchema>;
+type PlantaBlock = v.InferOutput<typeof PlantaBlockSchema>;
+type WalkableBoundaryBlock = v.InferOutput<typeof WalkableBoundaryBlockSchema>;
+type OpeningBlock = v.InferOutput<typeof OpeningBlockSchema>;
+type GondolaRunBlock = v.InferOutput<typeof GondolaRunBlockSchema>;
+type FixtureBlock = v.InferOutput<typeof FixtureBlockSchema>;
 export type AnchorBlock = v.InferOutput<typeof AnchorBlockSchema>;
 export type PlantaDocument = v.InferOutput<typeof PlantaDocumentSchema>;
 
-export type MetricRect = {
+type MetricRect = {
   x: number;
   y: number;
   width: number;
@@ -163,7 +163,7 @@ export type GeneratedPosicao = {
   parada: MetricPoint;
 };
 
-export type ValidationIssueCode =
+type ValidationIssueCode =
   | "missingWalkableBoundary"
   | "obstacleOverlap"
   | "obstacleOutsideBoundary"
@@ -176,7 +176,7 @@ export type ValidationIssueCode =
   | "narrowCorridorWarning"
   | "longStretchWithoutAnchor";
 
-export type ValidationIssue = {
+type ValidationIssue = {
   severity: "error" | "warning";
   code: ValidationIssueCode;
   message: string;
@@ -191,7 +191,7 @@ export type ValidationReport = {
   warnings: ValidationIssue[];
 };
 
-export function snapScalar(value: number): number {
+function snapScalar(value: number): number {
   const scaled = value / GRID_STEP_METERS;
   const roundedSteps =
     scaled >= 0 ? Math.floor(scaled + 0.5) : Math.ceil(scaled - 0.5);
@@ -199,15 +199,15 @@ export function snapScalar(value: number): number {
   return snapped === 0 ? 0 : snapped;
 }
 
-export function snapPositiveDimension(value: number): number {
+function snapPositiveDimension(value: number): number {
   return Math.max(GRID_STEP_METERS, snapScalar(value));
 }
 
-export function snapPoint(point: MetricPoint): MetricPoint {
+function snapPoint(point: MetricPoint): MetricPoint {
   return { x: snapScalar(point.x), y: snapScalar(point.y) };
 }
 
-export function normalizeOrthogonalAngle(degrees: number): number {
+function normalizeOrthogonalAngle(degrees: number): number {
   const mod = ((degrees % 90) + 90) % 90;
   if (mod !== 0) {
     throw new RangeError(`Angulo deve ser multiplo de 90 graus: ${degrees}`);
@@ -248,7 +248,7 @@ function rectContainsPoint(
   );
 }
 
-export function snapBlock(block: PlantaBlock): PlantaBlock {
+function snapBlock(block: PlantaBlock): PlantaBlock {
   switch (block.type) {
     case "walkable_boundary":
       return {
@@ -315,7 +315,7 @@ export function snapPlantaDocument(doc: PlantaDocument): PlantaDocument {
   };
 }
 
-export function footprintOf(block: PlantaBlock): MetricRect {
+function footprintOf(block: PlantaBlock): MetricRect {
   switch (block.type) {
     case "walkable_boundary":
     case "section":

@@ -7,6 +7,7 @@ import '../design_system/wayfinder_theme.dart';
 import '../design_system/wayfinder_tokens.dart';
 import '../planta_editor/file_downloader.dart';
 import '../planta_editor/reference_file_picker.dart';
+import '../shared/csv_import_card.dart';
 import 'catalogo_api_client.dart';
 import 'catalogo_controller.dart';
 import 'catalogo_models.dart';
@@ -533,93 +534,29 @@ class _CatalogoProdutosScreenState extends State<CatalogoProdutosScreen> {
 
   Widget _buildCsvImportCard() {
     final preview = _controller.csvPreview;
-    return Material(
-      color: WayfinderTokens.paper0,
-      shape: RoundedRectangleBorder(
-        side: const BorderSide(color: WayfinderTokens.paper200, width: 1.5),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Importacao em Lote via Planilha CSV',
-              style: WayfinderTypography.display(fontSize: 16),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton(
-                  key: const Key('catalogo-csv-modelo-btn'),
-                  onPressed:
-                      _controller.isBusy ? null : _handleDownloadCsvTemplate,
-                  child: const Text('Baixar Planilha Modelo'),
-                ),
-                OutlinedButton(
-                  key: const Key('catalogo-csv-pick-btn'),
-                  onPressed: _controller.isBusy ? null : _handlePickCsv,
-                  child: const Text('Selecionar CSV'),
-                ),
-                OutlinedButton(
-                  key: const Key('catalogo-csv-preview-btn'),
-                  onPressed:
-                      _controller.isBusy ? null : _controller.previewCsv,
-                  child: const Text('Pre-visualizar Validacao'),
-                ),
-                ElevatedButton(
-                  key: const Key('catalogo-csv-confirm-btn'),
-                  onPressed:
-                      _controller.canConfirmCsv ? _controller.confirmCsv : null,
-                  child: const Text('Confirmar Importacao'),
-                ),
-              ],
-            ),
-            if (_controller.pendingCsvFileName != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                'Arquivo: ${_controller.pendingCsvFileName}',
-                style: WayfinderTypography.telemetry(fontSize: 11),
-              ),
-            ],
-            const SizedBox(height: 8),
-            TextField(
-              key: const Key('catalogo-csv-text-field'),
-              controller: _csvCtrl,
-              maxLines: 4,
-              decoration: const InputDecoration(
-                labelText: 'Conteudo CSV (ou use Selecionar CSV)',
-                isDense: true,
-              ),
-              onChanged: (value) => _controller.setPendingCsv(content: value),
-            ),
-            if (preview != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                'Resumo: ${preview.totalRows} linha(s) · ${preview.validCount} valida(s) · ${preview.errorCount} erro(s)',
-                style: WayfinderTypography.telemetry(
-                  fontSize: 12,
-                  color: preview.errorCount > 0
-                      ? WayfinderTokens.statusError
-                      : WayfinderTokens.statusOk,
-                ),
-              ),
-              const SizedBox(height: 6),
-              for (final err in preview.errors)
-                Text(
-                  'Linha ${err.line}: ${err.reason}',
-                  style: WayfinderTypography.body(
-                    fontSize: 12,
-                    color: WayfinderTokens.statusError,
-                  ),
-                ),
-            ],
-          ],
-        ),
-      ),
+    return CsvImportCard(
+      title: 'Importacao em Lote via Planilha CSV',
+      titleFontSize: 16,
+      modeloButtonKey: const Key('catalogo-csv-modelo-btn'),
+      pickButtonKey: const Key('catalogo-csv-pick-btn'),
+      previewButtonKey: const Key('catalogo-csv-preview-btn'),
+      confirmButtonKey: const Key('catalogo-csv-confirm-btn'),
+      textFieldKey: const Key('catalogo-csv-text-field'),
+      textFieldLabel: 'Conteudo CSV (ou use Selecionar CSV)',
+      textFieldMaxLines: 4,
+      controller: _csvCtrl,
+      isBusy: _controller.isBusy,
+      canConfirm: _controller.canConfirmCsv,
+      onDownloadTemplate: _handleDownloadCsvTemplate,
+      onPickCsv: _handlePickCsv,
+      onPreviewCsv: _controller.previewCsv,
+      onConfirmCsv: _controller.confirmCsv,
+      onTextChanged: (value) => _controller.setPendingCsv(content: value),
+      pendingFileName: _controller.pendingCsvFileName,
+      totalRows: preview?.totalRows,
+      validCount: preview?.validCount,
+      errorCount: preview?.errorCount,
+      errors: preview?.errors ?? const [],
     );
   }
 }

@@ -59,12 +59,13 @@ class NavigationSnapshot {
     this.preCalibratedGpsRadiusMeters,
     this.recalibrationDeltaMeters = 0.0,
     this.shouldSmoothRecalibration = false,
-    this.targetBearingRad = 0.0,
     this.relativeArrowAngleRad = 0.0,
     this.shortInstruction = 'Aguardando leitura de Ancora',
     this.outsideStoreSeconds = 0.0,
     this.sessionEndedByStoreExit = false,
   });
+
+  static const Object _unset = Object();
 
   final NavigationStatus status;
   final TrackingConfidence confidence;
@@ -86,11 +87,80 @@ class NavigationSnapshot {
   final double? preCalibratedGpsRadiusMeters;
   final double recalibrationDeltaMeters;
   final bool shouldSmoothRecalibration;
-  final double targetBearingRad;
   final double relativeArrowAngleRad;
   final String shortInstruction;
   final double outsideStoreSeconds;
   final bool sessionEndedByStoreExit;
+
+  NavigationSnapshot copyWith({
+    NavigationStatus? status,
+    TrackingConfidence? confidence,
+    bool? calibrated,
+    bool? arSupported,
+    MetricPoint? goal,
+    Object? rawPose = _unset,
+    Object? matchedPose = _unset,
+    double? headingRad,
+    Object? route = _unset,
+    Object? lookAheadTarget = _unset,
+    double? remainingMeters,
+    double? distanceSinceAnchorMeters,
+    double? offRouteSeconds,
+    int? rerouteCount,
+    int? rejectedAnchorReads,
+    Object? lastAnchorId = _unset,
+    Object? preCalibratedGpsPoint = _unset,
+    Object? preCalibratedGpsRadiusMeters = _unset,
+    double? recalibrationDeltaMeters,
+    bool? shouldSmoothRecalibration,
+    double? relativeArrowAngleRad,
+    String? shortInstruction,
+    double? outsideStoreSeconds,
+    bool? sessionEndedByStoreExit,
+  }) {
+    return NavigationSnapshot(
+      status: status ?? this.status,
+      confidence: confidence ?? this.confidence,
+      calibrated: calibrated ?? this.calibrated,
+      arSupported: arSupported ?? this.arSupported,
+      goal: goal ?? this.goal,
+      rawPose: identical(rawPose, _unset) ? this.rawPose : rawPose as MetricPoint?,
+      matchedPose: identical(matchedPose, _unset)
+          ? this.matchedPose
+          : matchedPose as MetricPoint?,
+      headingRad: headingRad ?? this.headingRad,
+      route: identical(route, _unset) ? this.route : route as NavigationRoute?,
+      lookAheadTarget: identical(lookAheadTarget, _unset)
+          ? this.lookAheadTarget
+          : lookAheadTarget as MetricPoint?,
+      remainingMeters: remainingMeters ?? this.remainingMeters,
+      distanceSinceAnchorMeters:
+          distanceSinceAnchorMeters ?? this.distanceSinceAnchorMeters,
+      offRouteSeconds: offRouteSeconds ?? this.offRouteSeconds,
+      rerouteCount: rerouteCount ?? this.rerouteCount,
+      rejectedAnchorReads: rejectedAnchorReads ?? this.rejectedAnchorReads,
+      lastAnchorId: identical(lastAnchorId, _unset)
+          ? this.lastAnchorId
+          : lastAnchorId as String?,
+      preCalibratedGpsPoint: identical(preCalibratedGpsPoint, _unset)
+          ? this.preCalibratedGpsPoint
+          : preCalibratedGpsPoint as MetricPoint?,
+      preCalibratedGpsRadiusMeters:
+          identical(preCalibratedGpsRadiusMeters, _unset)
+              ? this.preCalibratedGpsRadiusMeters
+              : preCalibratedGpsRadiusMeters as double?,
+      recalibrationDeltaMeters:
+          recalibrationDeltaMeters ?? this.recalibrationDeltaMeters,
+      shouldSmoothRecalibration:
+          shouldSmoothRecalibration ?? this.shouldSmoothRecalibration,
+      relativeArrowAngleRad:
+          relativeArrowAngleRad ?? this.relativeArrowAngleRad,
+      shortInstruction: shortInstruction ?? this.shortInstruction,
+      outsideStoreSeconds: outsideStoreSeconds ?? this.outsideStoreSeconds,
+      sessionEndedByStoreExit:
+          sessionEndedByStoreExit ?? this.sessionEndedByStoreExit,
+    );
+  }
 
   CalibrationCarryover? toCarryover() {
     if (!calibrated ||
@@ -157,7 +227,7 @@ class NavigationSessionEngine {
       final route = graph.findRoute(start: origin, goal: matchedGoal);
       final remaining = route?.totalDistanceMeters ?? origin.distanceTo(matchedGoal);
       final lookAhead = route?.lookAheadTarget(origin) ?? matchedGoal;
-      final steering = _computeSteering(
+      final relativeArrowAngle = _computeRelativeArrowAngle(
         origin: origin,
         target: lookAhead,
         headingRad: initialCalibration.headingRad,
@@ -183,8 +253,7 @@ class NavigationSessionEngine {
         remainingMeters: remaining,
         distanceSinceAnchorMeters: initialCalibration.distanceSinceAnchorMeters,
         lastAnchorId: initialCalibration.lastAnchorId,
-        targetBearingRad: steering.bearingRad,
-        relativeArrowAngleRad: steering.relativeRad,
+        relativeArrowAngleRad: relativeArrowAngle,
         shortInstruction:
             route?.shortInstruction(origin) ?? 'Siga ate o destino',
       );
@@ -198,7 +267,6 @@ class NavigationSessionEngine {
     NavigationRoute? initialRoute;
     MetricPoint? lookAhead;
     double remaining = 0.0;
-    double targetBearing = 0.0;
     double relativeAngle = 0.0;
     String instruction = 'Enquadre uma Ancora para calibrar';
 
@@ -207,13 +275,11 @@ class NavigationSessionEngine {
       if (initialRoute != null) {
         lookAhead = initialRoute.lookAheadTarget(matchedGps);
         remaining = initialRoute.totalDistanceMeters;
-        final steering = _computeSteering(
+        relativeAngle = _computeRelativeArrowAngle(
           origin: matchedGps,
           target: lookAhead,
           headingRad: 0.0,
         );
-        targetBearing = steering.bearingRad;
-        relativeAngle = steering.relativeRad;
         instruction = initialRoute.shortInstruction(matchedGps);
       }
     }
@@ -233,7 +299,6 @@ class NavigationSessionEngine {
       remainingMeters: remaining,
       preCalibratedGpsPoint: matchedGps,
       preCalibratedGpsRadiusMeters: canPreCalibrate ? gpsAccuracyMeters : null,
-      targetBearingRad: targetBearing,
       relativeArrowAngleRad: relativeAngle,
       shortInstruction: instruction,
     );
@@ -247,7 +312,6 @@ class NavigationSessionEngine {
     NavigationRoute? route;
     MetricPoint? lookAhead;
     double remaining = _snapshot.remainingMeters;
-    double targetBearing = _snapshot.targetBearingRad;
     double relativeAngle = _snapshot.relativeArrowAngleRad;
     String instruction = _snapshot.shortInstruction;
 
@@ -256,13 +320,11 @@ class NavigationSessionEngine {
       if (route != null) {
         lookAhead = route.lookAheadTarget(origin);
         remaining = route.project(origin).remainingMeters;
-        final steering = _computeSteering(
+        relativeAngle = _computeRelativeArrowAngle(
           origin: origin,
           target: lookAhead,
           headingRad: _snapshot.headingRad,
         );
-        targetBearing = steering.bearingRad;
-        relativeAngle = steering.relativeRad;
         instruction = route.shortInstruction(origin);
       }
     }
@@ -274,30 +336,18 @@ class NavigationSessionEngine {
       hasPreCalibGps: _snapshot.preCalibratedGpsPoint != null,
     );
 
-    _snapshot = NavigationSnapshot(
+    _snapshot = _snapshot.copyWith(
       status: nextStatus,
-      confidence: _snapshot.confidence,
-      calibrated: _snapshot.calibrated,
       arSupported: arSupported,
       goal: matchedGoal,
-      rawPose: _snapshot.rawPose,
-      matchedPose: _snapshot.matchedPose,
-      headingRad: _snapshot.headingRad,
       route: route,
       lookAheadTarget: lookAhead,
       remainingMeters: remaining,
-      distanceSinceAnchorMeters: _snapshot.distanceSinceAnchorMeters,
       offRouteSeconds: 0.0,
-      rerouteCount: _snapshot.rerouteCount,
-      rejectedAnchorReads: _snapshot.rejectedAnchorReads,
-      lastAnchorId: _snapshot.lastAnchorId,
-      preCalibratedGpsPoint: _snapshot.preCalibratedGpsPoint,
-      preCalibratedGpsRadiusMeters: _snapshot.preCalibratedGpsRadiusMeters,
-      targetBearingRad: targetBearing,
+      recalibrationDeltaMeters: 0.0,
+      shouldSmoothRecalibration: false,
       relativeArrowAngleRad: relativeAngle,
       shortInstruction: instruction,
-      outsideStoreSeconds: _snapshot.outsideStoreSeconds,
-      sessionEndedByStoreExit: _snapshot.sessionEndedByStoreExit,
     );
     return _snapshot;
   }
@@ -310,28 +360,11 @@ class NavigationSessionEngine {
     if (!_snapshot.calibrated) return _snapshot;
 
     if (distanceFromStoreMeters <= storeExitDistanceThresholdMeters) {
-      _snapshot = NavigationSnapshot(
-        status: _snapshot.status,
-        confidence: _snapshot.confidence,
-        calibrated: _snapshot.calibrated,
+      _snapshot = _snapshot.copyWith(
         arSupported: arSupported,
-        goal: _snapshot.goal,
-        rawPose: _snapshot.rawPose,
-        matchedPose: _snapshot.matchedPose,
-        headingRad: _snapshot.headingRad,
-        route: _snapshot.route,
-        lookAheadTarget: _snapshot.lookAheadTarget,
-        remainingMeters: _snapshot.remainingMeters,
-        distanceSinceAnchorMeters: _snapshot.distanceSinceAnchorMeters,
-        offRouteSeconds: _snapshot.offRouteSeconds,
-        rerouteCount: _snapshot.rerouteCount,
-        rejectedAnchorReads: _snapshot.rejectedAnchorReads,
-        lastAnchorId: _snapshot.lastAnchorId,
-        recalibrationDeltaMeters: _snapshot.recalibrationDeltaMeters,
+        preCalibratedGpsPoint: null,
+        preCalibratedGpsRadiusMeters: null,
         shouldSmoothRecalibration: false,
-        targetBearingRad: _snapshot.targetBearingRad,
-        relativeArrowAngleRad: _snapshot.relativeArrowAngleRad,
-        shortInstruction: _snapshot.shortInstruction,
         outsideStoreSeconds: 0.0,
         sessionEndedByStoreExit: false,
       );
@@ -355,26 +388,12 @@ class NavigationSessionEngine {
       return _snapshot;
     }
 
-    _snapshot = NavigationSnapshot(
-      status: _snapshot.status,
-      confidence: _snapshot.confidence,
-      calibrated: _snapshot.calibrated,
+    _snapshot = _snapshot.copyWith(
       arSupported: arSupported,
-      goal: _snapshot.goal,
-      rawPose: _snapshot.rawPose,
-      matchedPose: _snapshot.matchedPose,
-      headingRad: _snapshot.headingRad,
-      route: _snapshot.route,
-      lookAheadTarget: _snapshot.lookAheadTarget,
-      remainingMeters: _snapshot.remainingMeters,
-      distanceSinceAnchorMeters: _snapshot.distanceSinceAnchorMeters,
-      offRouteSeconds: _snapshot.offRouteSeconds,
-      rerouteCount: _snapshot.rerouteCount,
-      rejectedAnchorReads: _snapshot.rejectedAnchorReads,
-      lastAnchorId: _snapshot.lastAnchorId,
-      targetBearingRad: _snapshot.targetBearingRad,
-      relativeArrowAngleRad: _snapshot.relativeArrowAngleRad,
-      shortInstruction: _snapshot.shortInstruction,
+      preCalibratedGpsPoint: null,
+      preCalibratedGpsRadiusMeters: null,
+      recalibrationDeltaMeters: 0.0,
+      shouldSmoothRecalibration: false,
       outsideStoreSeconds: nextOutside,
       sessionEndedByStoreExit: false,
     );
@@ -420,30 +439,11 @@ class NavigationSessionEngine {
 
   NavigationSnapshot _onAnchorRead(SpatialAnchorEvent event) {
     if (event.consistentFrames < minConsistentAnchorFrames) {
-      _snapshot = NavigationSnapshot(
-        status: _snapshot.status,
-        confidence: _snapshot.confidence,
-        calibrated: _snapshot.calibrated,
+      _snapshot = _snapshot.copyWith(
         arSupported: arSupported,
-        goal: _snapshot.goal,
-        rawPose: _snapshot.rawPose,
-        matchedPose: _snapshot.matchedPose,
-        headingRad: _snapshot.headingRad,
-        route: _snapshot.route,
-        lookAheadTarget: _snapshot.lookAheadTarget,
-        remainingMeters: _snapshot.remainingMeters,
-        distanceSinceAnchorMeters: _snapshot.distanceSinceAnchorMeters,
-        offRouteSeconds: _snapshot.offRouteSeconds,
-        rerouteCount: _snapshot.rerouteCount,
         rejectedAnchorReads: _snapshot.rejectedAnchorReads + 1,
-        lastAnchorId: _snapshot.lastAnchorId,
-        preCalibratedGpsPoint: _snapshot.preCalibratedGpsPoint,
-        preCalibratedGpsRadiusMeters: _snapshot.preCalibratedGpsRadiusMeters,
-        targetBearingRad: _snapshot.targetBearingRad,
-        relativeArrowAngleRad: _snapshot.relativeArrowAngleRad,
-        shortInstruction: _snapshot.shortInstruction,
-        outsideStoreSeconds: _snapshot.outsideStoreSeconds,
-        sessionEndedByStoreExit: _snapshot.sessionEndedByStoreExit,
+        recalibrationDeltaMeters: 0.0,
+        shouldSmoothRecalibration: false,
       );
       return _snapshot;
     }
@@ -460,7 +460,7 @@ class NavigationSessionEngine {
     final route = graph.findRoute(start: matched, goal: _snapshot.goal);
     final remaining = route?.totalDistanceMeters ?? matched.distanceTo(_snapshot.goal);
     final lookAhead = route?.lookAheadTarget(matched) ?? _snapshot.goal;
-    final steering = _computeSteering(
+    final relativeArrowAngle = _computeRelativeArrowAngle(
       origin: matched,
       target: lookAhead,
       headingRad: event.headingRad,
@@ -471,12 +471,11 @@ class NavigationSessionEngine {
             ? NavigationStatus.navegandoAr
             : NavigationStatus.navegando2d);
 
-    _snapshot = NavigationSnapshot(
+    _snapshot = _snapshot.copyWith(
       status: status,
       confidence: TrackingConfidence.alta,
       calibrated: true,
       arSupported: arSupported,
-      goal: _snapshot.goal,
       rawPose: event.anchorPose,
       matchedPose: matched,
       headingRad: event.headingRad,
@@ -485,15 +484,12 @@ class NavigationSessionEngine {
       remainingMeters: remaining,
       distanceSinceAnchorMeters: 0.0,
       offRouteSeconds: 0.0,
-      rerouteCount: _snapshot.rerouteCount,
-      rejectedAnchorReads: _snapshot.rejectedAnchorReads,
       lastAnchorId: event.anchorId,
       preCalibratedGpsPoint: null,
       preCalibratedGpsRadiusMeters: null,
       recalibrationDeltaMeters: delta,
       shouldSmoothRecalibration: shouldSmooth,
-      targetBearingRad: steering.bearingRad,
-      relativeArrowAngleRad: steering.relativeRad,
+      relativeArrowAngleRad: relativeArrowAngle,
       shortInstruction: route?.shortInstruction(matched) ?? 'Siga ate o destino',
       outsideStoreSeconds: 0.0,
       sessionEndedByStoreExit: false,
@@ -541,7 +537,7 @@ class NavigationSessionEngine {
         ? route.project(matched).remainingMeters
         : matched.distanceTo(_snapshot.goal);
     final lookAhead = route?.lookAheadTarget(matched) ?? _snapshot.goal;
-    final steering = _computeSteering(
+    final relativeArrowAngle = _computeRelativeArrowAngle(
       origin: matched,
       target: lookAhead,
       headingRad: event.headingRad,
@@ -553,12 +549,11 @@ class NavigationSessionEngine {
       hasPreCalibGps: false,
     );
 
-    _snapshot = NavigationSnapshot(
+    _snapshot = _snapshot.copyWith(
       status: status,
       confidence: confidence,
       calibrated: true,
       arSupported: arSupported,
-      goal: _snapshot.goal,
       rawPose: event.pose,
       matchedPose: matched,
       headingRad: event.headingRad,
@@ -568,12 +563,13 @@ class NavigationSessionEngine {
       distanceSinceAnchorMeters: nextDistanceSinceAnchor,
       offRouteSeconds: offRouteSeconds,
       rerouteCount: rerouteCount,
-      rejectedAnchorReads: _snapshot.rejectedAnchorReads,
-      lastAnchorId: _snapshot.lastAnchorId,
-      targetBearingRad: steering.bearingRad,
-      relativeArrowAngleRad: steering.relativeRad,
+      preCalibratedGpsPoint: null,
+      preCalibratedGpsRadiusMeters: null,
+      recalibrationDeltaMeters: 0.0,
+      shouldSmoothRecalibration: false,
+      relativeArrowAngleRad: relativeArrowAngle,
       shortInstruction: route?.shortInstruction(matched) ?? 'Siga ate o destino',
-      outsideStoreSeconds: _snapshot.outsideStoreSeconds,
+      sessionEndedByStoreExit: false,
     );
     return _snapshot;
   }
@@ -598,27 +594,16 @@ class NavigationSessionEngine {
       hasPreCalibGps: false,
     );
 
-    _snapshot = NavigationSnapshot(
+    _snapshot = _snapshot.copyWith(
       status: status,
       confidence: nextConf,
       calibrated: true,
       arSupported: arSupported,
-      goal: _snapshot.goal,
-      rawPose: _snapshot.rawPose,
-      matchedPose: _snapshot.matchedPose,
-      headingRad: _snapshot.headingRad,
-      route: _snapshot.route,
-      lookAheadTarget: _snapshot.lookAheadTarget,
-      remainingMeters: _snapshot.remainingMeters,
-      distanceSinceAnchorMeters: _snapshot.distanceSinceAnchorMeters,
-      offRouteSeconds: _snapshot.offRouteSeconds,
-      rerouteCount: _snapshot.rerouteCount,
-      rejectedAnchorReads: _snapshot.rejectedAnchorReads,
-      lastAnchorId: _snapshot.lastAnchorId,
-      targetBearingRad: _snapshot.targetBearingRad,
-      relativeArrowAngleRad: _snapshot.relativeArrowAngleRad,
-      shortInstruction: _snapshot.shortInstruction,
-      outsideStoreSeconds: _snapshot.outsideStoreSeconds,
+      preCalibratedGpsPoint: null,
+      preCalibratedGpsRadiusMeters: null,
+      recalibrationDeltaMeters: 0.0,
+      shouldSmoothRecalibration: false,
+      sessionEndedByStoreExit: false,
     );
     return _snapshot;
   }
@@ -653,7 +638,7 @@ class NavigationSessionEngine {
     return NavigationStatus.navegandoAr;
   }
 
-  static ({double bearingRad, double relativeRad}) _computeSteering({
+  static double _computeRelativeArrowAngle({
     required MetricPoint origin,
     required MetricPoint target,
     required double headingRad,
@@ -670,6 +655,6 @@ class NavigationSessionEngine {
     while (rel <= -math.pi) {
       rel += 2 * math.pi;
     }
-    return (bearingRad: bearing, relativeRad: rel);
+    return rel;
   }
 }

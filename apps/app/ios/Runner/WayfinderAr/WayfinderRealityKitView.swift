@@ -28,7 +28,6 @@ final class WayfinderRealityKitPlatformView: NSObject, FlutterPlatformView, Wayf
     private let arView: ARView
     private let arrowAnchor = AnchorEntity(world: .zero)
     private let arrowEntity: Entity
-    private weak var sessionManager: WayfinderArSessionManager?
 
     init(frame: CGRect, sessionManager: WayfinderArSessionManager) {
         self.arView = ARView(
@@ -38,7 +37,6 @@ final class WayfinderRealityKitPlatformView: NSObject, FlutterPlatformView, Wayf
         )
         self.arView.session = sessionManager.session
         self.arrowEntity = Self.buildSignalVoltArrowEntity()
-        self.sessionManager = sessionManager
         super.init()
 
         arrowAnchor.addChild(arrowEntity)
@@ -64,11 +62,13 @@ final class WayfinderRealityKitPlatformView: NSObject, FlutterPlatformView, Wayf
                 cameraTransform.columns.3.y,
                 cameraTransform.columns.3.z
             )
-            let fwd = simd_normalize(SIMD3<Float>(
+            let rawFwd = SIMD3<Float>(
                 -cameraTransform.columns.2.x,
                 0,
                 -cameraTransform.columns.2.z
-            ))
+            )
+            let fwdLen = simd_length(rawFwd)
+            let fwd = fwdLen > 1e-6 ? rawFwd / fwdLen : SIMD3<Float>(0, 0, -1)
 
             let pos = SIMD3<Float>(
                 camPos.x + fwd.x * 1.4,
@@ -87,7 +87,7 @@ final class WayfinderRealityKitPlatformView: NSObject, FlutterPlatformView, Wayf
         }
     }
 
-    /// Monta seta 3D `#D4FF00` (--signal-volt) com contorno escuro `#111315`.
+    /// Monta seta 3D `#D4FF00` (--signal-volt).
     private static func buildSignalVoltArrowEntity() -> Entity {
         let root = Entity()
         let voltColor = UIColor(red: 212.0 / 255.0, green: 1.0, blue: 0.0, alpha: 1.0)

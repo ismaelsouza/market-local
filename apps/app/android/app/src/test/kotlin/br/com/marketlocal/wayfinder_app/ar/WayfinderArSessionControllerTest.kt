@@ -1,6 +1,5 @@
 package br.com.marketlocal.wayfinder_app.ar
 
-import com.google.ar.core.ArCoreApk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -14,10 +13,8 @@ private class StubDetectorBackend(
     private val scripted: Map<TagFamily, List<NativeTagPoseResult>> = emptyMap(),
     private val onDetectHook: (() -> Unit)? = null,
 ) : AprilTagDetectorBackend {
-    var resetCalls = 0
     var detectCalls = 0
     val detectedSizes = mutableListOf<Pair<TagFamily, Double>>()
-    var closed = false
 
     override fun detect(
         family: TagFamily,
@@ -30,91 +27,68 @@ private class StubDetectorBackend(
         return scripted[family].orEmpty()
     }
 
-    override fun resetConsistency() {
-        resetCalls++
-    }
+    override fun resetConsistency() = Unit
 
-    override fun close() {
-        closed = true
-    }
-}
-
-private class TestImageSource(
-    override val width: Int = 4,
-    override val height: Int = 2,
-    override val format: Int = LuminanceExtractor.YUV_420_888,
-) : CameraImageSource {
-    var closed = false
-    private val plane = object : CameraPlaneSource {
-        override val buffer: ByteBuffer = ByteBuffer.wrap(ByteArray(width * height) { 120 })
-        override val rowStride: Int = width
-        override val pixelStride: Int = 1
-    }
-
-    override fun yPlane(): CameraPlaneSource = plane
-
-    override fun close() {
-        closed = true
-    }
+    override fun close() = Unit
 }
 
 class WayfinderArSessionControllerTest {
-    @Test
-    fun `ArCoreAvailabilityMapper signals support only when ARCore is installed and up to date`() {
-        assertTrue(ArCoreAvailabilityMapper.isReady(ArCoreApk.Availability.SUPPORTED_INSTALLED))
-        assertFalse(ArCoreAvailabilityMapper.isReady(ArCoreApk.Availability.SUPPORTED_APK_TOO_OLD))
-        assertFalse(ArCoreAvailabilityMapper.isReady(ArCoreApk.Availability.SUPPORTED_NOT_INSTALLED))
-        assertFalse(ArCoreAvailabilityMapper.isReady(ArCoreApk.Availability.UNSUPPORTED_DEVICE_NOT_CAPABLE))
-        assertFalse(ArCoreAvailabilityMapper.isReady(ArCoreApk.Availability.UNKNOWN_ERROR))
-        assertFalse(ArCoreAvailabilityMapper.isReady(ArCoreApk.Availability.UNKNOWN_CHECKING))
-        assertFalse(ArCoreAvailabilityMapper.isReady(ArCoreApk.Availability.UNKNOWN_TIMED_OUT))
-    }
+    private fun acceptedTag7(): NativeTagPoseResult = NativeTagPoseResult(
+        tagId = 7,
+        status = NativeTagPoseResult.STATUS_ACCEPTED,
+        consistentFrames = 2,
+        tCamTag = doubleArrayOf(0.0, 0.0, 1.5),
+        rCamTag = doubleArrayOf(
+            1.0, 0.0, 0.0,
+            0.0, 1.0, 0.0,
+            0.0, 0.0, 1.0,
+        ),
+    )
+
+    private fun anchor7Map(): List<Map<String, Any>> = listOf(
+        mapOf(
+            "id" to "anc-7",
+            "tag_id" to 7,
+            "family" to "tagStandard41h12",
+            "size_meters" to 0.14,
+            "x" to 5.0,
+            "y" to 3.0,
+            "rotation_deg" to 0,
+        ),
+    )
+
+    private fun testLuminanceFrame(): ExtractedLuminanceFrame = ExtractedLuminanceFrame(
+        yPlane = ByteArray(8) { 120 },
+        width = 4,
+        height = 2,
+        stride = 4,
+        intrinsics = CameraIntrinsicsData(500.0, 500.0, 2.0, 1.0),
+    )
 
     @Test
-    fun `throttles detection between 5-10 Hz pre-calibration and closes acquired image even with empty anchors`() {
-        val backend = StubDetectorBackend()
-        val controller = WayfinderArSessionController(backend = backend)
+    fun `throttles detection between 5-10 Hz pre-calibration`() {
+        val controller = WayfinderArSessionController(backend = StubDetectorBackend())
         controller.start()
 
         val t0 = 1_000_000_000L
         val slot0 = controller.tryAcquireDetectionSlot(t0)
         assertNotNull(slot0)
-        // Still busy processing previous frame -> must reject.
         assertNull(controller.tryAcquireDetectionSlot(t0 + 200_000_000L))
 
-        val img = TestImageSource()
-        controller.processImageOnWorker(
-            imageSource = img,
-            intrinsics = CameraIntrinsicsData(500.0, 500.0, 2.0, 1.0),
-            rotationDegrees = 0,
+        controller.processLuminanceOnWorker(
+            frame = testLuminanceFrame(),
             cameraSnapshot = ArCameraSnapshot(0.0, 0.0, 0.0, 0.0, -1.0),
             expectedEpoch = slot0,
         )
-        assertTrue(img.closed)
 
-        // Next frame at +60ms (< 125ms -> >10 Hz) rejected by throttle.
         assertNull(controller.tryAcquireDetectionSlot(t0 + 60_000_000L))
-        // Frame at +130ms (~7.7 Hz, inside 5-10 Hz band) accepted.
         assertNotNull(controller.tryAcquireDetectionSlot(t0 + 130_000_000L))
     }
 
     @Test
     fun `emits compliant anchor, pose and look-ahead arrow without pixel buffers`() {
-        val acceptedTag = NativeTagPoseResult(
-            tagId = 7,
-            status = NativeTagPoseResult.STATUS_ACCEPTED,
-            consistentFrames = 2,
-            tCamTag = doubleArrayOf(0.0, 0.0, 1.5),
-            rCamTag = doubleArrayOf(
-                1.0, 0.0, 0.0,
-                0.0, 1.0, 0.0,
-                0.0, 0.0, 1.0,
-            ),
-            poseError = 0.002,
-            obliqueAngleDeg = 8.0,
-        )
         val backend = StubDetectorBackend(
-            scripted = mapOf(TagFamily.TAG_STANDARD_41H12 to listOf(acceptedTag)),
+            scripted = mapOf(TagFamily.TAG_STANDARD_41H12 to listOf(acceptedTag7())),
         )
         val emitted = mutableListOf<Map<String, Any>>()
         var latestArrow: ArrowWorldTransform? = null
@@ -122,35 +96,18 @@ class WayfinderArSessionControllerTest {
         val controller = WayfinderArSessionController(backend = backend)
         controller.setEventEmitter { emitted.add(it) }
         controller.setLookAheadObserver { latestArrow = it }
-        controller.configureAnchors(
-            listOf(
-                mapOf(
-                    "id" to "anc-7",
-                    "codigo" to "ANC-07",
-                    "tag_id" to 7,
-                    "family" to "tagStandard41h12",
-                    "size_meters" to 0.14,
-                    "x" to 5.0,
-                    "y" to 3.0,
-                    "rotation_deg" to 0,
-                ),
-            ),
-        )
+        controller.configureAnchors(anchor7Map())
         controller.setLookAheadTarget(10.0, 3.0)
         controller.start()
 
         val t0 = 2_000_000_000L
         val slot0 = controller.tryAcquireDetectionSlot(t0)
         assertNotNull(slot0)
-        val image = TestImageSource()
-        controller.processImageOnWorker(
-            imageSource = image,
-            intrinsics = CameraIntrinsicsData(600.0, 600.0, 2.0, 1.0),
-            rotationDegrees = 0,
+        controller.processLuminanceOnWorker(
+            frame = testLuminanceFrame(),
             cameraSnapshot = ArCameraSnapshot(0.0, 1.3, 0.0, 1.0, 0.0),
             expectedEpoch = slot0,
         )
-        assertTrue(image.closed)
         assertEquals(1, emitted.size)
 
         val anchorEv = emitted.first()
@@ -162,7 +119,6 @@ class WayfinderArSessionControllerTest {
         assertTrue(anchorEv["heading_rad"] is Double)
         assertNoBinaryPayload(anchorEv)
 
-        // Subsequent calibrated frame ticks emit pose at ~10 Hz and update 3D arrow.
         controller.onFrameTick(
             trackingState = ArTrackingState.TRACKING,
             cameraSnapshot = ArCameraSnapshot(0.5, 1.3, 0.0, 1.0, 0.0),
@@ -179,19 +135,15 @@ class WayfinderArSessionControllerTest {
         assertNotNull(latestArrow)
         assertEquals(-0.35f, latestArrow!!.posY - 1.3f, 1e-4f)
 
-        // Post-calibration throttles AprilTag down to 2 Hz (500ms).
         assertNull(controller.tryAcquireDetectionSlot(t0 + 250_000_000L))
         val slotPost = controller.tryAcquireDetectionSlot(t0 + 550_000_000L)
         assertNotNull(slotPost)
-        controller.processImageOnWorker(
-            imageSource = TestImageSource(),
-            intrinsics = CameraIntrinsicsData(600.0, 600.0, 2.0, 1.0),
-            rotationDegrees = 0,
+        controller.processLuminanceOnWorker(
+            frame = testLuminanceFrame(),
             cameraSnapshot = ArCameraSnapshot(0.5, 1.3, 0.0, 1.0, 0.0),
             expectedEpoch = slotPost,
         )
 
-        // When PlatformView reattaches with a fresh ARWorld origin, offset clears and arrow hides until re-lock.
         controller.onPlatformViewReattached()
         assertNull(latestArrow)
         assertNotNull(controller.tryAcquireDetectionSlot(t0 + 680_000_000L))
@@ -222,10 +174,8 @@ class WayfinderArSessionControllerTest {
             ),
         )
         controller.start()
-        controller.processImageOnWorker(
-            imageSource = TestImageSource(),
-            intrinsics = CameraIntrinsicsData(500.0, 500.0, 2.0, 1.0),
-            rotationDegrees = 0,
+        controller.processLuminanceOnWorker(
+            frame = testLuminanceFrame(),
             cameraSnapshot = ArCameraSnapshot(0.0, 0.0, 0.0, 0.0, -1.0),
         )
 
@@ -235,48 +185,24 @@ class WayfinderArSessionControllerTest {
 
     @Test
     fun `emits vio degraded then lost at 3 seconds, suppresses pose while paused, and throttles repeated vio`() {
-        val acceptedTag = NativeTagPoseResult(
-            tagId = 7,
-            status = NativeTagPoseResult.STATUS_ACCEPTED,
-            consistentFrames = 2,
-            tCamTag = doubleArrayOf(0.0, 0.0, 1.5),
-            rCamTag = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0),
-            poseError = 0.002,
-            obliqueAngleDeg = 8.0,
-        )
         val backend = StubDetectorBackend(
-            scripted = mapOf(TagFamily.TAG_STANDARD_41H12 to listOf(acceptedTag)),
+            scripted = mapOf(TagFamily.TAG_STANDARD_41H12 to listOf(acceptedTag7())),
         )
         val controller = WayfinderArSessionController(backend = backend)
         val emitted = mutableListOf<Map<String, Any>>()
         controller.setEventEmitter { emitted.add(it) }
-        controller.configureAnchors(
-            listOf(
-                mapOf(
-                    "id" to "anc-7",
-                    "tag_id" to 7,
-                    "family" to "tagStandard41h12",
-                    "size_meters" to 0.14,
-                    "x" to 5.0,
-                    "y" to 3.0,
-                ),
-            ),
-        )
+        controller.configureAnchors(anchor7Map())
         controller.start()
 
         val base = 10_000_000_000L
         val cam = ArCameraSnapshot(0.0, 0.0, 0.0, 0.0, -1.0)
-        // Calibrate first so we verify PAUSED/STOPPED suppress pose emissions afterward.
-        controller.processImageOnWorker(
-            imageSource = TestImageSource(),
-            intrinsics = CameraIntrinsicsData(500.0, 500.0, 2.0, 1.0),
-            rotationDegrees = 0,
+        controller.processLuminanceOnWorker(
+            frame = testLuminanceFrame(),
             cameraSnapshot = cam,
         )
         emitted.clear()
 
         controller.onFrameTick(ArTrackingState.PAUSED, cam, base)
-        // Within 500ms without quality change -> throttled, no pose emitted.
         controller.onFrameTick(ArTrackingState.PAUSED, cam, base + 100_000_000L)
         assertEquals(1, emitted.size)
         assertEquals("vio", emitted.single()["type"])
@@ -302,19 +228,10 @@ class WayfinderArSessionControllerTest {
 
     @Test
     fun `discards stale in-flight detection and resets VIO grace window on PlatformView reattach`() {
-        val acceptedTag = NativeTagPoseResult(
-            tagId = 7,
-            status = NativeTagPoseResult.STATUS_ACCEPTED,
-            consistentFrames = 2,
-            tCamTag = doubleArrayOf(0.0, 0.0, 1.5),
-            rCamTag = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0),
-            poseError = 0.002,
-            obliqueAngleDeg = 8.0,
-        )
         lateinit var controller: WayfinderArSessionController
         var triggerReattachDuringDetect = true
         val backend = StubDetectorBackend(
-            scripted = mapOf(TagFamily.TAG_STANDARD_41H12 to listOf(acceptedTag)),
+            scripted = mapOf(TagFamily.TAG_STANDARD_41H12 to listOf(acceptedTag7())),
             onDetectHook = {
                 if (triggerReattachDuringDetect) {
                     triggerReattachDuringDetect = false
@@ -325,37 +242,21 @@ class WayfinderArSessionControllerTest {
         controller = WayfinderArSessionController(backend = backend)
         val emitted = mutableListOf<Map<String, Any>>()
         controller.setEventEmitter { emitted.add(it) }
-        controller.configureAnchors(
-            listOf(
-                mapOf(
-                    "id" to "anc-7",
-                    "tag_id" to 7,
-                    "family" to "tagStandard41h12",
-                    "size_meters" to 0.14,
-                    "x" to 5.0,
-                    "y" to 3.0,
-                ),
-            ),
-        )
+        controller.configureAnchors(anchor7Map())
         controller.start()
 
         val cam = ArCameraSnapshot(0.0, 0.0, 0.0, 0.0, -1.0)
-        // Headless had PAUSED >= 3s before handoff.
         controller.onFrameTick(ArTrackingState.PAUSED, cam, 1_000_000_000L)
         controller.onFrameTick(ArTrackingState.PAUSED, cam, 4_500_000_000L)
         assertEquals("lost", emitted.last()["quality"])
         emitted.clear()
 
-        // In-flight worker detection spans onPlatformViewReattached() -> must NOT emit stale anchor.
-        controller.processImageOnWorker(
-            imageSource = TestImageSource(),
-            intrinsics = CameraIntrinsicsData(500.0, 500.0, 2.0, 1.0),
-            rotationDegrees = 0,
+        controller.processLuminanceOnWorker(
+            frame = testLuminanceFrame(),
             cameraSnapshot = cam,
         )
         assertFalse(emitted.any { it["type"] == "anchor" })
 
-        // First PAUSED frame in newly mounted ARSceneView starts a fresh 3s grace period -> degraded, not lost.
         controller.onFrameTick(ArTrackingState.PAUSED, cam, 4_600_000_000L)
         assertEquals("vio", emitted.last()["type"])
         assertEquals("degraded", emitted.last()["quality"])
@@ -364,57 +265,31 @@ class WayfinderArSessionControllerTest {
 
     @Test
     fun `drops queued pre-reattach slot cleanly without clearing newer epoch slot`() {
-        val acceptedTag = NativeTagPoseResult(
-            tagId = 7,
-            status = NativeTagPoseResult.STATUS_ACCEPTED,
-            consistentFrames = 2,
-            tCamTag = doubleArrayOf(0.0, 0.0, 1.5),
-            rCamTag = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0),
-            poseError = 0.002,
-            obliqueAngleDeg = 8.0,
-        )
         val backend = StubDetectorBackend(
-            scripted = mapOf(TagFamily.TAG_STANDARD_41H12 to listOf(acceptedTag)),
+            scripted = mapOf(TagFamily.TAG_STANDARD_41H12 to listOf(acceptedTag7())),
         )
         val controller = WayfinderArSessionController(backend = backend)
         val emitted = mutableListOf<Map<String, Any>>()
         controller.setEventEmitter { emitted.add(it) }
-        controller.configureAnchors(
-            listOf(
-                mapOf(
-                    "id" to "anc-7",
-                    "tag_id" to 7,
-                    "family" to "tagStandard41h12",
-                    "size_meters" to 0.14,
-                    "x" to 5.0,
-                    "y" to 3.0,
-                ),
-            ),
-        )
+        controller.configureAnchors(anchor7Map())
         controller.start()
 
         val staleEpoch = controller.tryAcquireDetectionSlot(1_000_000_000L)
         assertNotNull(staleEpoch)
 
-        // Session hands off and acquires a new epoch slot BEFORE the queued task runs.
         controller.onPlatformViewReattached()
         val freshEpoch = controller.tryAcquireDetectionSlot(1_050_000_000L)
         assertNotNull(freshEpoch)
         assertTrue(freshEpoch != staleEpoch)
 
-        val staleImage = TestImageSource()
-        controller.processImageOnWorker(
-            imageSource = staleImage,
-            intrinsics = CameraIntrinsicsData(500.0, 500.0, 2.0, 1.0),
-            rotationDegrees = 0,
+        controller.processLuminanceOnWorker(
+            frame = testLuminanceFrame(),
             cameraSnapshot = ArCameraSnapshot(0.0, 0.0, 0.0, 0.0, -1.0),
             expectedEpoch = staleEpoch,
         )
-        assertTrue(staleImage.closed)
         assertEquals(0, backend.detectCalls)
         assertTrue(emitted.isEmpty())
 
-        // Stale finally MUST NOT have released the active fresh epoch slot.
         assertNull(controller.tryAcquireDetectionSlot(1_300_000_000L))
     }
 

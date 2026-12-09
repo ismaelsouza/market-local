@@ -3,18 +3,19 @@ import type { DatabaseClient } from "../infra/database.js";
 import type { ObjectStorage } from "../infra/object-storage.js";
 import { err, ok, type Result } from "../types/result.js";
 import { loadEansByProdutoIds } from "./catalogo-shared.js";
+import { rowToGeoref, stripReferenceForSnapshot } from "./planta-service.js";
 import {
   generatePosicoes,
   type GeorreferenciamentoAfim,
   type PlantaDocument,
 } from "./planta-engine.js";
 
-export interface PublicStoreError {
+interface PublicStoreError {
   readonly statusCode: 400 | 404 | 502;
   readonly message: string;
 }
 
-export interface PublicStoreSummary {
+interface PublicStoreSummary {
   readonly loja_id: string;
   readonly rede_id: string;
   readonly rede_nome: string;
@@ -28,7 +29,7 @@ export interface PublicStoreSummary {
   readonly distance_meters: number | null;
 }
 
-export interface PublicStoreManifest {
+interface PublicStoreManifest {
   readonly loja_id: string;
   readonly rede_id: string;
   readonly rede_nome: string;
@@ -43,7 +44,7 @@ export interface PublicStoreManifest {
   readonly updated_at: string;
 }
 
-export interface PublicPosicaoRecord {
+interface PublicPosicaoRecord {
   readonly id: string;
   readonly gondola_id: string;
   readonly codigo: string;
@@ -57,7 +58,7 @@ export interface PublicPosicaoRecord {
   readonly parada_y: number;
 }
 
-export interface PublicPlantaSnapshot {
+interface PublicPlantaSnapshot {
   readonly loja_id: string;
   readonly rede_id: string;
   readonly versao_planta: number;
@@ -67,7 +68,7 @@ export interface PublicPlantaSnapshot {
   readonly posicoes: PublicPosicaoRecord[];
 }
 
-export interface PublicAlocacaoRecord {
+interface PublicAlocacaoRecord {
   readonly id: string;
   readonly posicao_id: string;
   readonly posicao_codigo: string;
@@ -79,7 +80,7 @@ export interface PublicAlocacaoRecord {
   readonly dica: string | null;
 }
 
-export interface PublicProdutoRecord {
+interface PublicProdutoRecord {
   readonly id: string;
   readonly codigo_interno: string;
   readonly nome: string;
@@ -92,7 +93,7 @@ export interface PublicProdutoRecord {
   readonly alocacoes: PublicAlocacaoRecord[];
 }
 
-export interface PublicCatalogoSnapshot {
+interface PublicCatalogoSnapshot {
   readonly loja_id: string;
   readonly rede_id: string;
   readonly versao_catalogo: number;
@@ -141,12 +142,6 @@ function haversineMeters(
       Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Math.round(earthRadiusM * c * 100) / 100;
-}
-
-function sanitizePublishedDocument(raw: unknown): PlantaDocument {
-  const doc = raw as PlantaDocument & { referencia_fundo?: unknown };
-  const { referencia_fundo: _ignored, ...rest } = doc;
-  return rest;
 }
 
 function computePlantaHash(doc: PlantaDocument): string {
@@ -261,7 +256,7 @@ export class PublicStoreService {
       });
     }
 
-    const cleanDoc = sanitizePublishedDocument(published.snapshot);
+    const cleanDoc = stripReferenceForSnapshot(published.snapshot as PlantaDocument);
     const hashPlanta = computePlantaHash(cleanDoc);
     const updatedAt =
       published.catalogo_publicada_em &&
@@ -296,19 +291,11 @@ export class PublicStoreService {
       });
     }
 
-    const cleanDoc = sanitizePublishedDocument(published.snapshot);
+    const cleanDoc = stripReferenceForSnapshot(published.snapshot as PlantaDocument);
     const hashPlanta = computePlantaHash(cleanDoc);
     const sectionNames = buildSectionNameMap(cleanDoc);
     const georref: GeorreferenciamentoAfim | null =
-      published.georref_lat !== null &&
-      published.georref_lon !== null &&
-      published.georref_azimute !== null
-        ? {
-            latitude: published.georref_lat,
-            longitude: published.georref_lon,
-            azimute: published.georref_azimute,
-          }
-        : cleanDoc.georreferenciamento ?? null;
+      rowToGeoref(published) ?? cleanDoc.georreferenciamento ?? null;
 
     const posicoes: PublicPosicaoRecord[] = generatePosicoes(cleanDoc).map(
       (pos) => ({
@@ -350,7 +337,7 @@ export class PublicStoreService {
       });
     }
 
-    const cleanDoc = sanitizePublishedDocument(published.snapshot);
+    const cleanDoc = stripReferenceForSnapshot(published.snapshot as PlantaDocument);
     const sectionNames = buildSectionNameMap(cleanDoc);
     const publishedPosicoesById = new Map(
       generatePosicoes(cleanDoc).map((pos) => [pos.id, pos]),

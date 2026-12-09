@@ -8,6 +8,7 @@ import '../design_system/wayfinder_theme.dart';
 import '../design_system/wayfinder_tokens.dart';
 import '../planta_editor/file_downloader.dart';
 import '../planta_editor/reference_file_picker.dart';
+import '../shared/csv_import_card.dart';
 import 'alocacoes_api_client.dart';
 import 'alocacoes_controller.dart';
 import 'alocacoes_models.dart';
@@ -507,84 +508,28 @@ class _AlocacoesLojaScreenState extends State<AlocacoesLojaScreen> {
 
   Widget _buildCsvCard() {
     final preview = _controller.csvPreview;
-    return Material(
-      color: WayfinderTokens.paper0,
-      shape: RoundedRectangleBorder(
-        side: const BorderSide(color: WayfinderTokens.paper200, width: 1.5),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Importacao CSV de Disponibilidade e Alocacoes',
-              style: WayfinderTypography.display(fontSize: 15),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton(
-                  key: const Key('alocacao-csv-modelo-btn'),
-                  onPressed:
-                      _controller.isBusy ? null : _handleDownloadCsvTemplate,
-                  child: const Text('Baixar Planilha Modelo'),
-                ),
-                OutlinedButton(
-                  key: const Key('alocacao-csv-pick-btn'),
-                  onPressed: _controller.isBusy ? null : _handlePickCsv,
-                  child: const Text('Selecionar CSV'),
-                ),
-                OutlinedButton(
-                  key: const Key('alocacao-csv-preview-btn'),
-                  onPressed: _controller.isBusy ? null : _controller.previewCsv,
-                  child: const Text('Pre-visualizar Validacao'),
-                ),
-                ElevatedButton(
-                  key: const Key('alocacao-csv-confirm-btn'),
-                  onPressed:
-                      _controller.canConfirmCsv ? _controller.confirmCsv : null,
-                  child: const Text('Confirmar Importacao'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              key: const Key('alocacao-csv-text-field'),
-              controller: _csvCtrl,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Conteudo CSV da Loja',
-                isDense: true,
-              ),
-              onChanged: (value) => _controller.setPendingCsv(content: value),
-            ),
-            if (preview != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Resumo: ${preview.totalRows} linha(s) · ${preview.validCount} valida(s) · ${preview.errorCount} erro(s)',
-                style: WayfinderTypography.telemetry(
-                  fontSize: 12,
-                  color: preview.errorCount > 0
-                      ? WayfinderTokens.statusError
-                      : WayfinderTokens.statusOk,
-                ),
-              ),
-              for (final err in preview.errors)
-                Text(
-                  'Linha ${err.line}: ${err.reason}',
-                  style: WayfinderTypography.body(
-                    fontSize: 12,
-                    color: WayfinderTokens.statusError,
-                  ),
-                ),
-            ],
-          ],
-        ),
-      ),
+    return CsvImportCard(
+      title: 'Importacao CSV de Disponibilidade e Alocacoes',
+      titleFontSize: 15,
+      modeloButtonKey: const Key('alocacao-csv-modelo-btn'),
+      pickButtonKey: const Key('alocacao-csv-pick-btn'),
+      previewButtonKey: const Key('alocacao-csv-preview-btn'),
+      confirmButtonKey: const Key('alocacao-csv-confirm-btn'),
+      textFieldKey: const Key('alocacao-csv-text-field'),
+      textFieldLabel: 'Conteudo CSV da Loja',
+      textFieldMaxLines: 3,
+      controller: _csvCtrl,
+      isBusy: _controller.isBusy,
+      canConfirm: _controller.canConfirmCsv,
+      onDownloadTemplate: _handleDownloadCsvTemplate,
+      onPickCsv: _handlePickCsv,
+      onPreviewCsv: _controller.previewCsv,
+      onConfirmCsv: _controller.confirmCsv,
+      onTextChanged: (value) => _controller.setPendingCsv(content: value),
+      totalRows: preview?.totalRows,
+      validCount: preview?.validCount,
+      errorCount: preview?.errorCount,
+      errors: preview?.errors ?? const [],
     );
   }
 

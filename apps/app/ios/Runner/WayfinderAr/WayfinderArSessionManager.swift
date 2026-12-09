@@ -31,6 +31,8 @@ final class WayfinderArSessionManager: NSObject, ARSessionDelegate {
     private var lastDetectionTimestamp: TimeInterval = 0
     private var lastPoseEmitTimestamp: TimeInterval = 0
     private var vioDegradedStartTimestamp: TimeInterval?
+    private var lastVioQuality: String?
+    private var lastVioEmitTimestamp: TimeInterval = 0
 
     private var calibrationOffset: (dx: Double, dy: Double, yawRad: Double)?
     private var lookAheadPlanta: (x: Double, y: Double)?
@@ -99,6 +101,8 @@ final class WayfinderArSessionManager: NSObject, ARSessionDelegate {
         lastDetectionTimestamp = 0
         lastPoseEmitTimestamp = 0
         vioDegradedStartTimestamp = nil
+        lastVioQuality = nil
+        lastVioEmitTimestamp = 0
         stateLock.unlock()
 
         if let ctx41 = ctx41h12 { wf_apriltag_reset_consistency(ctx41) }
@@ -120,12 +124,10 @@ final class WayfinderArSessionManager: NSObject, ARSessionDelegate {
     private func ensureDetectorsCreated() {
         if ctx41h12 == nil {
             var cfg = wf_apriltag_default_config(WF_FAMILY_TAG_STANDARD_41H12)
-            cfg.min_consistent_frames = 2
             ctx41h12 = wf_apriltag_create(&cfg)
         }
         if ctx36h11 == nil {
             var cfg = wf_apriltag_default_config(WF_FAMILY_TAG_36H11)
-            cfg.min_consistent_frames = 2
             ctx36h11 = wf_apriltag_create(&cfg)
         }
     }
@@ -134,6 +136,13 @@ final class WayfinderArSessionManager: NSObject, ARSessionDelegate {
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         let now = frame.timestamp
+        let trackingOk: Bool
+        if case .normal = frame.camera.trackingState {
+            trackingOk = true
+        } else {
+            trackingOk = false
+        }
+
         stateLock.lock()
         let running = isRunning
         let calibrated = isCalibrated
@@ -146,16 +155,21 @@ final class WayfinderArSessionManager: NSObject, ARSessionDelegate {
             isProcessingFrame = true
             lastDetectionTimestamp = now
         }
-        let shouldEmitPose = running && calibrated && offset != nil && (now - lastPoseEmitTimestamp >= 0.1)
+        let shouldEmitPose =
+            running && trackingOk && calibrated && offset != nil && (now - lastPoseEmitTimestamp >= 0.1)
         let dt = lastPoseEmitTimestamp > 0 ? max(0.05, now - lastPoseEmitTimestamp) : 0.1
         if shouldEmitPose {
             lastPoseEmitTimestamp = now
         }
         stateLock.unlock()
 
+        if !running { return }
+
         handleTrackingState(frame.camera.trackingState, timestamp: now)
 
-        if let offset, calibrated {
+        if !trackingOk {
+            observer?.arSessionDidUpdateLookAhead(arWorldPoint: nil, cameraTransform: frame.camera.transform)
+        } else if let offset, calibrated {
             let plantaPose = WayfinderPoseMath.plantaPoseFromArTransform(
                 cameraTransform: frame.camera.transform,
                 plantaOriginFromArOrigin: offset
@@ -188,71 +202,77 @@ final class WayfinderArSessionManager: NSObject, ARSessionDelegate {
     }
 
     private func handleTrackingState(_ state: ARCamera.TrackingState, timestamp: TimeInterval) {
-        switch state {
-        case .normal:
-            stateLock.lock()
-            let wasDegraded = vioDegradedStartTimestamp != nil
+        let payload: [String: Any]?
+        stateLock.lock()
+        if case .normal = state {
+            let wasDegraded =
+                vioDegradedStartTimestamp != nil || (lastVioQuality != nil && lastVioQuality != "good")
             vioDegradedStartTimestamp = nil
-            stateLock.unlock()
             if wasDegraded {
-                emitEvent([
+                lastVioQuality = "good"
+                lastVioEmitTimestamp = timestamp
+                payload = [
                     "type": "vio",
                     "quality": "good",
                     "degraded_seconds": 0.0,
-                ])
+                ]
+            } else {
+                payload = nil
             }
-        case .limited:
-            stateLock.lock()
+        } else {
             if vioDegradedStartTimestamp == nil {
                 vioDegradedStartTimestamp = timestamp
             }
-            let elapsed = timestamp - (vioDegradedStartTimestamp ?? timestamp)
-            stateLock.unlock()
-            emitEvent([
-                "type": "vio",
-                "quality": elapsed >= 3.0 ? "lost" : "degraded",
-                "degraded_seconds": elapsed,
-            ])
-        case .notAvailable:
-            stateLock.lock()
-            if vioDegradedStartTimestamp == nil {
-                vioDegradedStartTimestamp = timestamp
+            let rawElapsed = max(0.0, timestamp - (vioDegradedStartTimestamp ?? timestamp))
+            let isUnavailable: Bool
+            if case .notAvailable = state {
+                isUnavailable = true
+            } else {
+                isUnavailable = false
             }
-            let elapsed = timestamp - (vioDegradedStartTimestamp ?? timestamp)
-            stateLock.unlock()
-            emitEvent([
-                "type": "vio",
-                "quality": "lost",
-                "degraded_seconds": max(elapsed, 3.0),
-            ])
+            let elapsed = isUnavailable ? max(rawElapsed, 3.0) : rawElapsed
+            let quality = (isUnavailable || elapsed >= 3.0) ? "lost" : "degraded"
+            let changed = lastVioQuality != quality
+            let throttledDue = lastVioEmitTimestamp == 0 || (timestamp - lastVioEmitTimestamp >= 0.5)
+            if changed || throttledDue {
+                lastVioQuality = quality
+                lastVioEmitTimestamp = timestamp
+                payload = [
+                    "type": "vio",
+                    "quality": quality,
+                    "degraded_seconds": elapsed,
+                ]
+            } else {
+                payload = nil
+            }
+        }
+        stateLock.unlock()
+
+        if let payload {
+            emitEvent(payload)
         }
     }
 
-    private func scheduleAprilTagDetection(frame: ARFrame) {
+    private func copyYPlane(from frame: ARFrame) -> (data: Data, width: Int, height: Int, stride: Int)? {
         let pixelBuffer = frame.capturedImage
-        guard CVPixelBufferGetPlaneCount(pixelBuffer) >= 1 else {
-            stateLock.lock()
-            isProcessingFrame = false
-            stateLock.unlock()
-            return
-        }
-
+        guard CVPixelBufferGetPlaneCount(pixelBuffer) >= 1 else { return nil }
         CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
-        guard let baseAddr = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0) else {
-            CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly)
-            stateLock.lock()
-            isProcessingFrame = false
-            stateLock.unlock()
-            return
-        }
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        guard let baseAddr = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0) else { return nil }
 
         let width = CVPixelBufferGetWidthOfPlane(pixelBuffer, 0)
         let height = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
         let stride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
-        let byteCount = stride * height
-        // Copia somente o plano Y (luminancia) e libera o CVPixelBuffer imediatamente; nunca envia pixels ao Dart.
-        let yPlaneData = Data(bytes: baseAddr, count: byteCount)
-        CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly)
+        return (Data(bytes: baseAddr, count: stride * height), width, height, stride)
+    }
+
+    private func scheduleAprilTagDetection(frame: ARFrame) {
+        guard let plane = copyYPlane(from: frame) else {
+            stateLock.lock()
+            isProcessingFrame = false
+            stateLock.unlock()
+            return
+        }
 
         let intrinsics = frame.camera.intrinsics
         let wfIntrinsics = wf_camera_intrinsics_t(
@@ -276,32 +296,29 @@ final class WayfinderArSessionManager: NSObject, ARSessionDelegate {
             }
 
             if currentAnchors.isEmpty { return }
-            let defaultSizeMeters = currentAnchors.values.first?.sizeMeters ?? 0.14
+            let groups = Dictionary(grouping: currentAnchors.values) {
+                "\($0.family.rawValue):\(String(format: "%.4f", $0.sizeMeters))"
+            }
 
-            self.runFamilyDetection(
-                ctx: self.ctx41h12,
-                family: WF_FAMILY_TAG_STANDARD_41H12,
-                yPlaneData: yPlaneData,
-                width: width,
-                height: height,
-                stride: stride,
-                tagSizeMeters: defaultSizeMeters,
-                intrinsics: wfIntrinsics,
-                cameraTransform: cameraTransform,
-                anchors: currentAnchors
-            )
-            self.runFamilyDetection(
-                ctx: self.ctx36h11,
-                family: WF_FAMILY_TAG_36H11,
-                yPlaneData: yPlaneData,
-                width: width,
-                height: height,
-                stride: stride,
-                tagSizeMeters: defaultSizeMeters,
-                intrinsics: wfIntrinsics,
-                cameraTransform: cameraTransform,
-                anchors: currentAnchors
-            )
+            for groupAnchors in groups.values {
+                guard let sample = groupAnchors.first else { continue }
+                let ctx = sample.family.rawValue == WF_FAMILY_TAG_36H11.rawValue ? self.ctx36h11 : self.ctx41h12
+                let detected = self.runFamilyDetection(
+                    ctx: ctx,
+                    family: sample.family,
+                    yPlaneData: plane.data,
+                    width: plane.width,
+                    height: plane.height,
+                    stride: plane.stride,
+                    tagSizeMeters: sample.sizeMeters,
+                    intrinsics: wfIntrinsics,
+                    cameraTransform: cameraTransform,
+                    anchors: currentAnchors
+                )
+                if detected {
+                    break
+                }
+            }
         }
     }
 
@@ -316,8 +333,8 @@ final class WayfinderArSessionManager: NSObject, ARSessionDelegate {
         intrinsics: wf_camera_intrinsics_t,
         cameraTransform: simd_float4x4,
         anchors: [String: WayfinderAnchorPlacement]
-    ) {
-        guard let ctx else { return }
+    ) -> Bool {
+        guard let ctx else { return false }
         var results = [wf_tag_pose_result_t](
             repeating: wf_tag_pose_result_t(),
             count: 8
@@ -375,8 +392,9 @@ final class WayfinderArSessionManager: NSObject, ARSessionDelegate {
                 "heading_rad": plantaPose.headingRad,
                 "consistent_frames": Int(res.consistent_frames),
             ])
-            break
+            return true
         }
+        return false
     }
 
     private func emitEvent(_ payload: [String: Any]) {

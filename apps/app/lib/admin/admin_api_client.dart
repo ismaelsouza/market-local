@@ -1,6 +1,6 @@
-import 'dart:convert';
-
 import 'package:http/http.dart' as http;
+
+import '../shared/api_http_client.dart';
 import 'admin_models.dart';
 
 abstract interface class AdminApiClient {
@@ -58,58 +58,17 @@ class HttpAdminApiClient implements AdminApiClient {
   HttpAdminApiClient({
     required String baseUrl,
     http.Client? httpClient,
-  })  : _baseUrl = baseUrl.endsWith('/')
-            ? baseUrl.substring(0, baseUrl.length - 1)
-            : baseUrl,
-        _client = httpClient ?? http.Client();
+  }) : _http = ApiHttpClient(baseUrl: baseUrl, httpClient: httpClient);
 
-  final String _baseUrl;
-  final http.Client _client;
+  final ApiHttpClient _http;
 
   Future<dynamic> _sendJson(
     String method,
     String path, {
     String? accessToken,
     Map<String, dynamic>? body,
-  }) async {
-    final uri = Uri.parse('$_baseUrl$path');
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-      if (accessToken != null) 'Authorization': 'Bearer $accessToken',
-    };
-    final encodedBody = body != null ? jsonEncode(body) : null;
-
-    final http.Response response;
-    switch (method) {
-      case 'GET':
-        response = await _client.get(uri, headers: headers);
-      case 'POST':
-        response = await _client.post(uri, headers: headers, body: encodedBody);
-      case 'PUT':
-        response = await _client.put(uri, headers: headers, body: encodedBody);
-      default:
-        throw UnsupportedError('Metodo HTTP nao suportado: $method');
-    }
-
-    if (response.statusCode == 204 || response.body.isEmpty) {
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        return null;
-      }
-      throw AdminApiException(
-        response.statusCode,
-        'Erro HTTP ${response.statusCode}',
-      );
-    }
-
-    final decoded = jsonDecode(response.body);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final message = decoded is Map<String, dynamic> && decoded['error'] is String
-          ? decoded['error'] as String
-          : 'Erro HTTP ${response.statusCode}';
-      throw AdminApiException(response.statusCode, message);
-    }
-    return decoded;
-  }
+  }) =>
+      _http.sendJson(method, path, accessToken: accessToken, body: body);
 
   @override
   Future<AuthSession> login({

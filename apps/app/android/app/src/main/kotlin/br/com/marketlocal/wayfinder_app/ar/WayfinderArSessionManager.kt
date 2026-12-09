@@ -5,11 +5,11 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
-import android.os.Build
+import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
+import android.view.Display
 import android.view.Surface
-import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import com.google.ar.core.ArCoreApk
 import com.google.ar.core.Frame
@@ -50,6 +50,9 @@ class WayfinderArSessionManager(
     @Volatile
     private var destroyed: Boolean = false
 
+    @Volatile
+    private var sessionRequestGen: Long = 0L
+
     init {
         controller.setEventEmitter { payload ->
             mainHandler.post {
@@ -59,14 +62,6 @@ class WayfinderArSessionManager(
             }
         }
     }
-
-    val isSupported: Boolean
-        get() = try {
-            val availability = ArCoreApk.getInstance().checkAvailability(appContext)
-            ArCoreAvailabilityMapper.isReady(availability)
-        } catch (_: Throwable) {
-            false
-        }
 
     fun checkAvailability(onResult: (Boolean) -> Unit) {
         pollAvailability(attemptsRemaining = MAX_AVAILABILITY_POLL_ATTEMPTS, onResult = onResult)
@@ -90,14 +85,14 @@ class WayfinderArSessionManager(
             )
             return
         }
-        onResult(ArCoreAvailabilityMapper.isReady(availability))
+        onResult(availability == ArCoreApk.Availability.SUPPORTED_INSTALLED)
     }
 
     fun setEventSink(sink: EventChannel.EventSink?) {
         eventSink = sink
     }
 
-    fun setLookAheadObserver(observer: WayfinderLookAheadObserver?) {
+    fun setLookAheadObserver(observer: ((ArrowWorldTransform?) -> Unit)?) {
         controller.setLookAheadObserver(observer)
     }
 
@@ -110,12 +105,17 @@ class WayfinderArSessionManager(
     }
 
     fun startSession() {
-        if (destroyed || !isSupported) return
-        controller.start()
-        ensureHeadlessRunningIfNeeded()
+        if (destroyed) return
+        val gen = ++sessionRequestGen
+        checkAvailability { supported ->
+            if (!supported || destroyed || sessionRequestGen != gen) return@checkAvailability
+            controller.start()
+            ensureHeadlessRunningIfNeeded()
+        }
     }
 
     fun stopSession() {
+        sessionRequestGen++
         controller.stop()
         headlessRunner.stopAndAwait()
     }
@@ -188,9 +188,7 @@ class WayfinderArSessionManager(
             return
         }
 
-        val source = AndroidCameraImageSource(image)
-        var submitted = false
-        try {
+        val extracted = try {
             val arIntrinsics = frame.camera.imageIntrinsics
             val focal = arIntrinsics.focalLength
             val principal = arIntrinsics.principalPoint
@@ -200,40 +198,40 @@ class WayfinderArSessionManager(
                 cx = principal[0].toDouble(),
                 cy = principal[1].toDouble(),
             )
-            val task = PendingImageTask(
-                controller = controller,
-                source = source,
+            LuminanceExtractor.extractAndClose(
+                image = image,
                 intrinsics = intrinsicsData,
                 rotationDegrees = sensorToDisplayRotationDegrees,
-                cameraSnapshot = snapshot,
-                slotEpoch = slotEpoch,
             )
-            workerExecutor.execute(task)
-            submitted = true
         } catch (_: Throwable) {
-            // Tratado no finally quando !submitted.
-        } finally {
-            if (!submitted) {
-                source.close()
-                controller.releaseDetectionSlot(slotEpoch)
+            null
+        }
+
+        if (extracted == null) {
+            controller.releaseDetectionSlot(slotEpoch)
+            return
+        }
+
+        try {
+            workerExecutor.execute {
+                controller.processLuminanceOnWorker(
+                    frame = extracted,
+                    cameraSnapshot = snapshot,
+                    expectedEpoch = slotEpoch,
+                )
             }
+        } catch (_: Throwable) {
+            controller.releaseDetectionSlot(slotEpoch)
         }
     }
 
     fun destroy() {
         destroyed = true
+        sessionRequestGen++
         controller.stop()
         headlessRunner.stopAndAwait()
 
-        val unstarted = workerExecutor.shutdownNow()
-        for (runnable in unstarted) {
-            (runnable as? AutoCloseable)?.let {
-                try {
-                    it.close()
-                } catch (_: Throwable) {
-                }
-            }
-        }
+        workerExecutor.shutdownNow()
         try {
             workerExecutor.awaitTermination(WORKER_SHUTDOWN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         } catch (_: InterruptedException) {
@@ -282,30 +280,6 @@ class WayfinderArSessionManager(
         }
     }
 
-    private class PendingImageTask(
-        private val controller: WayfinderArSessionController,
-        private val source: CameraImageSource,
-        private val intrinsics: CameraIntrinsicsData,
-        private val rotationDegrees: Int,
-        private val cameraSnapshot: ArCameraSnapshot,
-        private val slotEpoch: Long,
-    ) : Runnable, AutoCloseable {
-        override fun run() {
-            controller.processImageOnWorker(
-                imageSource = source,
-                intrinsics = intrinsics,
-                rotationDegrees = rotationDegrees,
-                cameraSnapshot = cameraSnapshot,
-                expectedEpoch = slotEpoch,
-            )
-        }
-
-        override fun close() {
-            source.close()
-            controller.releaseDetectionSlot(slotEpoch)
-        }
-    }
-
     companion object {
         private const val MAX_AVAILABILITY_POLL_ATTEMPTS = 5
         private const val AVAILABILITY_POLL_DELAY_MS = 200L
@@ -332,19 +306,10 @@ class WayfinderArSessionManager(
 
         private fun resolveDisplayRotation(context: Context): Int {
             return try {
-                @Suppress("DEPRECATION")
-                (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
-                    ?.defaultDisplay?.rotation ?: Surface.ROTATION_0
+                val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+                dm?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
             } catch (_: Throwable) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    try {
-                        context.display.rotation
-                    } catch (_: Throwable) {
-                        Surface.ROTATION_0
-                    }
-                } else {
-                    Surface.ROTATION_0
-                }
+                Surface.ROTATION_0
             }
         }
     }

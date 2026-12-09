@@ -12,7 +12,7 @@ import {
   normalizeOptionalText,
   type CsvValidationError,
 } from "./catalogo-shared.js";
-import { parseCsvDocument, type ParsedCsvRow } from "./csv-parser.js";
+import { parseCsvTable, type ParsedCsvRow } from "./csv-parser.js";
 import { authorizeLojaAccess } from "./loja-access.js";
 import type { AuthenticatedPrincipal } from "./roles.js";
 
@@ -37,16 +37,16 @@ const CatalogoSnapshotSchema = v.object({
 
 type CatalogoSnapshot = v.InferOutput<typeof CatalogoSnapshotSchema>;
 
-export type AlocacaoTipo = "principal" | "secundaria";
+type AlocacaoTipo = "principal" | "secundaria";
 
-export interface AlocacoesDomainError {
+interface AlocacoesDomainError {
   readonly statusCode: 400 | 403 | 404 | 409 | 422;
   readonly message: string;
   readonly code?: string;
   readonly errors?: CsvValidationError[];
 }
 
-export interface PosicaoResumoRecord {
+interface PosicaoResumoRecord {
   readonly id: string;
   readonly codigo: string;
   readonly corredor: string;
@@ -54,7 +54,7 @@ export interface PosicaoResumoRecord {
   readonly secao_id: string | null;
 }
 
-export interface AlocacaoRecord {
+interface AlocacaoRecord {
   readonly id: string;
   readonly planta_id: string;
   readonly posicao_id: string;
@@ -67,7 +67,7 @@ export interface AlocacaoRecord {
   readonly updated_at: string;
 }
 
-export interface LojaProdutoCatalogoRecord {
+interface LojaProdutoCatalogoRecord {
   readonly id: string;
   readonly rede_id: string;
   readonly codigo_interno: string;
@@ -82,7 +82,7 @@ export interface LojaProdutoCatalogoRecord {
   readonly alocacoes: AlocacaoRecord[];
 }
 
-export interface CatalogoVersaoSummaryRecord {
+interface CatalogoVersaoSummaryRecord {
   readonly id: string;
   readonly loja_id: string;
   readonly versao_catalogo: number;
@@ -90,7 +90,7 @@ export interface CatalogoVersaoSummaryRecord {
   readonly publicada_em: string;
 }
 
-export interface LojaCatalogoWorkspace {
+interface LojaCatalogoWorkspace {
   readonly loja_id: string;
   readonly versao_catalogo: number;
   readonly versao_planta: number;
@@ -100,7 +100,7 @@ export interface LojaCatalogoWorkspace {
   readonly versao_restaurada_de?: number;
 }
 
-export interface EanLookupResult {
+interface EanLookupResult {
   readonly loja_id: string;
   readonly versao_catalogo: number;
   readonly produto: LojaProdutoCatalogoRecord;
@@ -108,21 +108,21 @@ export interface EanLookupResult {
   readonly alocacoes: AlocacaoRecord[];
 }
 
-export interface UpsertAlocacaoResult {
+interface UpsertAlocacaoResult {
   readonly alocacao: AlocacaoRecord;
   readonly versao_catalogo: number;
   readonly versao_planta: number;
   readonly versoes: CatalogoVersaoSummaryRecord[];
 }
 
-export interface DeleteAlocacaoResult {
+interface DeleteAlocacaoResult {
   readonly deleted_id: string;
   readonly versao_catalogo: number;
   readonly versao_planta: number;
   readonly versoes: CatalogoVersaoSummaryRecord[];
 }
 
-export interface SetDisponibilidadeResult {
+interface SetDisponibilidadeResult {
   readonly loja_id: string;
   readonly produto_id: string;
   readonly disponivel_na_loja: boolean;
@@ -131,7 +131,7 @@ export interface SetDisponibilidadeResult {
   readonly versoes: CatalogoVersaoSummaryRecord[];
 }
 
-export interface AlocacaoCsvPreviewRow {
+interface AlocacaoCsvPreviewRow {
   readonly line: number;
   readonly codigo_interno: string;
   readonly disponivel: boolean;
@@ -140,7 +140,7 @@ export interface AlocacaoCsvPreviewRow {
   readonly dica: string | null;
 }
 
-export interface AlocacaoCsvPreviewResult {
+interface AlocacaoCsvPreviewResult {
   readonly total_rows: number;
   readonly valid_count: number;
   readonly error_count: number;
@@ -148,14 +148,14 @@ export interface AlocacaoCsvPreviewResult {
   readonly preview_rows: AlocacaoCsvPreviewRow[];
 }
 
-export interface AlocacaoCsvConfirmResult {
+interface AlocacaoCsvConfirmResult {
   readonly imported_count: number;
   readonly versao_catalogo: number;
   readonly versao_planta: number;
   readonly versoes: CatalogoVersaoSummaryRecord[];
 }
 
-export interface AlocacaoCsvTemplatePayload {
+interface AlocacaoCsvTemplatePayload {
   readonly fileName: string;
   readonly contentType: string;
   readonly content: string;
@@ -236,45 +236,19 @@ function toAlocacaoTipo(raw: string): AlocacaoTipo {
   return raw === "secundaria" ? "secundaria" : "principal";
 }
 
-function buildAlocacaoRecord(params: {
-  id: string;
-  plantaId: string;
-  posicaoId: string;
-  posicaoCodigo: string;
-  corredor: string;
-  lado: string;
-  produtoId: string;
-  tipo: AlocacaoTipo;
-  dica: string | null;
-  updatedAt: Date;
-}): AlocacaoRecord {
-  return {
-    id: params.id,
-    planta_id: params.plantaId,
-    posicao_id: params.posicaoId,
-    posicao_codigo: params.posicaoCodigo,
-    corredor: params.corredor,
-    lado: params.lado,
-    produto_id: params.produtoId,
-    tipo: params.tipo,
-    dica: params.dica,
-    updated_at: params.updatedAt.toISOString(),
-  };
-}
-
 function mapAlocacaoRow(row: AlocacaoSqlRow): AlocacaoRecord {
-  return buildAlocacaoRecord({
+  return {
     id: row.id,
-    plantaId: row.planta_id,
-    posicaoId: row.posicao_id,
-    posicaoCodigo: row.posicao_codigo,
+    planta_id: row.planta_id,
+    posicao_id: row.posicao_id,
+    posicao_codigo: row.posicao_codigo,
     corredor: row.corredor,
     lado: row.lado,
-    produtoId: row.produto_id,
+    produto_id: row.produto_id,
     tipo: toAlocacaoTipo(row.tipo),
     dica: row.dica,
-    updatedAt: row.updated_at,
-  });
+    updated_at: row.updated_at.toISOString(),
+  };
 }
 
 function mapVersaoRow(row: VersaoSqlRow): CatalogoVersaoSummaryRecord {
@@ -417,7 +391,7 @@ export class AlocacoesService {
   ): Promise<Result<LojaCatalogoWorkspace, AlocacoesDomainError>> {
     const auth = await authorizeLojaAccess(this.database, principal, lojaId);
     if (!auth.success) {
-      return err(auth.error);
+      return auth;
     }
     const workspace = await this.buildWorkspace(
       this.database,
@@ -443,7 +417,7 @@ export class AlocacoesService {
 
     const auth = await authorizeLojaAccess(this.database, principal, lojaId);
     if (!auth.success) {
-      return err(auth.error);
+      return auth;
     }
 
     const activePlanta = await this.loadActivePlanta(this.database, lojaId);
@@ -486,7 +460,7 @@ export class AlocacoesService {
   ): Promise<Result<SetDisponibilidadeResult, AlocacoesDomainError>> {
     const auth = await authorizeLojaAccess(this.database, principal, lojaId);
     if (!auth.success) {
-      return err(auth.error);
+      return auth;
     }
 
     const outcome = await this.database.withTransaction<
@@ -540,7 +514,7 @@ export class AlocacoesService {
   ): Promise<Result<UpsertAlocacaoResult, AlocacoesDomainError>> {
     const auth = await authorizeLojaAccess(this.database, principal, lojaId);
     if (!auth.success) {
-      return err(auth.error);
+      return auth;
     }
 
     const cleanDica = normalizeOptionalText(input.dica);
@@ -596,17 +570,17 @@ export class AlocacoesService {
       );
 
       return ok({
-        alocacao: buildAlocacaoRecord({
+        alocacao: mapAlocacaoRow({
           id: row.id,
-          plantaId: activePlanta.id,
-          posicaoId: posicao.id,
-          posicaoCodigo: posicao.codigo,
+          planta_id: activePlanta.id,
+          posicao_id: posicao.id,
+          posicao_codigo: posicao.codigo,
           corredor: posicao.corredor,
           lado: posicao.lado,
-          produtoId: input.produto_id,
+          produto_id: input.produto_id,
           tipo: input.tipo,
           dica: cleanDica,
-          updatedAt: row.updated_at,
+          updated_at: row.updated_at,
         }),
         versao_catalogo: snapshotInfo.versao_catalogo,
         versao_planta: snapshotInfo.versao_planta,
@@ -623,7 +597,7 @@ export class AlocacoesService {
   ): Promise<Result<UpsertAlocacaoResult, AlocacoesDomainError>> {
     const auth = await authorizeLojaAccess(this.database, principal, lojaId);
     if (!auth.success) {
-      return err(auth.error);
+      return auth;
     }
 
     const cleanDica = normalizeOptionalText(input.dica);
@@ -671,17 +645,17 @@ export class AlocacoesService {
       );
 
       return ok({
-        alocacao: buildAlocacaoRecord({
+        alocacao: mapAlocacaoRow({
           id: row.id,
-          plantaId: row.planta_id,
-          posicaoId: row.posicao_id,
-          posicaoCodigo: pos?.codigo ?? row.posicao_id,
+          planta_id: row.planta_id,
+          posicao_id: row.posicao_id,
+          posicao_codigo: pos?.codigo ?? row.posicao_id,
           corredor: pos?.corredor ?? "",
           lado: pos?.lado ?? "",
-          produtoId: row.produto_id,
+          produto_id: row.produto_id,
           tipo: input.tipo,
           dica: cleanDica,
-          updatedAt: row.updated_at,
+          updated_at: row.updated_at,
         }),
         versao_catalogo: snapshotInfo.versao_catalogo,
         versao_planta: snapshotInfo.versao_planta,
@@ -697,7 +671,7 @@ export class AlocacoesService {
   ): Promise<Result<DeleteAlocacaoResult, AlocacoesDomainError>> {
     const auth = await authorizeLojaAccess(this.database, principal, lojaId);
     if (!auth.success) {
-      return err(auth.error);
+      return auth;
     }
 
     return this.database.withTransaction<
@@ -738,7 +712,7 @@ export class AlocacoesService {
   ): Promise<Result<AlocacaoCsvTemplatePayload, AlocacoesDomainError>> {
     const auth = await authorizeLojaAccess(this.database, principal, lojaId);
     if (!auth.success) {
-      return err(auth.error);
+      return auth;
     }
 
     const content = [
@@ -761,7 +735,7 @@ export class AlocacoesService {
   ): Promise<Result<AlocacaoCsvPreviewResult, AlocacoesDomainError>> {
     const auth = await authorizeLojaAccess(this.database, principal, lojaId);
     if (!auth.success) {
-      return err(auth.error);
+      return auth;
     }
 
     const validation = await this.validateCsvRows(
@@ -779,7 +753,7 @@ export class AlocacoesService {
   ): Promise<Result<AlocacaoCsvConfirmResult, AlocacoesDomainError>> {
     const auth = await authorizeLojaAccess(this.database, principal, lojaId);
     if (!auth.success) {
-      return err(auth.error);
+      return auth;
     }
 
     const validation = await this.validateCsvRows(
@@ -857,7 +831,7 @@ export class AlocacoesService {
   ): Promise<Result<LojaCatalogoWorkspace, AlocacoesDomainError>> {
     const auth = await authorizeLojaAccess(this.database, principal, lojaId);
     if (!auth.success) {
-      return err(auth.error);
+      return auth;
     }
 
     const verRes = await this.database.query<{ snapshot: unknown }>(
@@ -980,54 +954,28 @@ export class AlocacoesService {
     preview: AlocacaoCsvPreviewResult;
     resolvedRows: ResolvedCsvRow[];
   }> {
-    const parsed = parseCsvDocument(csvContent);
+    const parsed = parseCsvTable(csvContent, ["codigo_interno", "disponivel"]);
     if (!parsed.success) {
       return {
         preview: {
-          total_rows: 0,
+          total_rows: parsed.error.totalRows,
           valid_count: 0,
           error_count: 1,
-          errors: [parsed.error],
+          errors: [parsed.error.error],
           preview_rows: [],
         },
         resolvedRows: [],
       };
     }
 
-    const doc = parsed.data;
-    const headerIndex = new Map<string, number>();
-    doc.headers.forEach((header, idx) => {
-      headerIndex.set(header, idx);
-    });
-
-    const missingHeaders = ["codigo_interno", "disponivel"].filter(
-      (h) => !headerIndex.has(h),
-    );
-    if (missingHeaders.length > 0) {
-      return {
-        preview: {
-          total_rows: doc.rows.length,
-          valid_count: 0,
-          error_count: 1,
-          errors: [
-            {
-              line: 1,
-              reason: `Cabecalho obrigatorio ausente: ${missingHeaders.join(", ")}.`,
-            },
-          ],
-          preview_rows: [],
-        },
-        resolvedRows: [],
-      };
-    }
-
+    const { rows, headerIndex } = parsed.data;
     const lookup = await this.loadCsvLookupMaps(redeId, lojaId);
     const errors: CsvValidationError[] = [];
     const previewRows: AlocacaoCsvPreviewRow[] = [];
     const resolvedRows: ResolvedCsvRow[] = [];
     const seenPairs = new Set<string>();
 
-    for (const row of doc.rows) {
+    for (const row of rows) {
       const outcome = validateCsvRow(row, headerIndex, lookup, seenPairs);
       if (outcome.ok) {
         previewRows.push(outcome.previewRow);
@@ -1039,7 +987,7 @@ export class AlocacoesService {
 
     return {
       preview: {
-        total_rows: doc.rows.length,
+        total_rows: rows.length,
         valid_count: previewRows.length,
         error_count: errors.length,
         errors,

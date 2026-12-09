@@ -13,8 +13,8 @@ Quando enviar este documento de volta no chat, os blocos estruturados abaixo per
 
 - data_execucao: YYYY-MM-DD
 - testador: ""
-- ambiente_url: https://wayfinder-dsv.homologacao-app.com.br/
-- branch_ou_commit: release
+- ambiente_url: https://wayfinder-dsv.homologacao-app.com.br/ (DSV) | https://wayfinder-hml.homologacao-app.com.br/ (HML)
+- branch_ou_commit: develop (DSV) | release (HML)
 - navegador_desktop: ""
 - dispositivo_android: ""
 - versao_android_apk: wayfinder-android-debug.apk

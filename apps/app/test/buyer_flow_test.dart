@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -9,8 +8,9 @@ import 'package:wayfinder_app/design_system/widgets/posicao_signage_pill.dart';
 import 'package:wayfinder_app/design_system/widgets/rede_loja_badge.dart';
 import 'package:wayfinder_app/main.dart';
 import 'package:wayfinder_app/offline/buyer_models.dart';
-import 'package:wayfinder_app/offline/buyer_sync_api_client.dart';
 import 'package:wayfinder_app/offline/store_local_repository.dart';
+
+import 'support/fake_buyer_sync_api_client.dart';
 
 // PNG 1x1 transparente valido para testar renderizacao de miniatura sob demanda.
 final Uint8List _valid1x1Png = Uint8List.fromList([
@@ -22,11 +22,8 @@ final Uint8List _valid1x1Png = Uint8List.fromList([
   0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
 ]);
 
-class _BuyerFlowApiStub implements BuyerSyncApiClient {
-  bool offline = false;
-  bool failMedia = false;
-
-  final List<PublicStoreSummary> stores = const [
+FakeBuyerSyncApiClient _buildBuyerFlowApi() {
+  const stores = [
     PublicStoreSummary(
       lojaId: '11111111-1111-4111-8111-111111111111',
       redeId: 'rede-1',
@@ -55,93 +52,62 @@ class _BuyerFlowApiStub implements BuyerSyncApiClient {
     ),
   ];
 
-  @override
-  Future<List<PublicStoreSummary>> listStores({
-    double? lat,
-    double? lon,
-    String? query,
-  }) async {
-    if (offline) throw Exception('Sem conexao');
-    if (query == null || query.trim().isEmpty) return stores;
-    final lower = query.toLowerCase();
-    return stores
-        .where(
-          (s) =>
-              s.lojaNome.toLowerCase().contains(lower) ||
-              s.lojaCodigo.toLowerCase().contains(lower),
-        )
-        .toList();
-  }
-
-  @override
-  Future<StoreManifest> getManifest({required String lojaId}) async {
-    if (offline) {
-      throw TimeoutException('Manifesto expirou em 3s');
-    }
-    final summary = stores.firstWhere((s) => s.lojaId == lojaId);
-    return StoreManifest(
-      lojaId: summary.lojaId,
-      redeId: summary.redeId,
-      redeNome: summary.redeNome,
-      redeSlug: summary.redeSlug,
-      lojaCodigo: summary.lojaCodigo,
-      lojaNome: summary.lojaNome,
-      latitude: summary.latitude,
-      longitude: summary.longitude,
-      versaoPlanta: summary.versaoPlanta,
-      versaoCatalogo: summary.versaoCatalogo,
-      hashPlanta: 'h_${summary.lojaCodigo}_v${summary.versaoPlanta}'.padRight(64, '0'),
-      updatedAt: '2026-11-30T02:00:00.000Z',
-    );
-  }
-
-  @override
-  Future<PlantaSnapshotPayload> getPlantaSnapshot({
-    required String lojaId,
-  }) async {
-    if (offline) throw Exception('Sem conexao');
-    final summary = stores.firstWhere((s) => s.lojaId == lojaId);
-    return PlantaSnapshotPayload(
-      lojaId: lojaId,
-      redeId: summary.redeId,
-      versaoPlanta: summary.versaoPlanta,
-      hashPlanta: 'h_${summary.lojaCodigo}_v${summary.versaoPlanta}'.padRight(64, '0'),
-      documento: const PlantaDocument(
-        schemaVersion: 1,
-        blocks: [
-          WalkableBoundaryBlock(
-            id: 'wb-1',
-            x: 0,
-            y: 0,
-            width: 14,
-            height: 12,
+  return FakeBuyerSyncApiClient(
+    stores: stores,
+    onManifest: (lojaId) async {
+      final summary = stores.firstWhere((s) => s.lojaId == lojaId);
+      return StoreManifest(
+        lojaId: summary.lojaId,
+        redeId: summary.redeId,
+        redeNome: summary.redeNome,
+        redeSlug: summary.redeSlug,
+        lojaCodigo: summary.lojaCodigo,
+        lojaNome: summary.lojaNome,
+        latitude: summary.latitude,
+        longitude: summary.longitude,
+        versaoPlanta: summary.versaoPlanta,
+        versaoCatalogo: summary.versaoCatalogo,
+        hashPlanta: 'h_${summary.lojaCodigo}_v${summary.versaoPlanta}'.padRight(64, '0'),
+        updatedAt: '2026-11-30T02:00:00.000Z',
+      );
+    },
+    onPlanta: (lojaId) async {
+      final summary = stores.firstWhere((s) => s.lojaId == lojaId);
+      return PlantaSnapshotPayload(
+        lojaId: lojaId,
+        redeId: summary.redeId,
+        versaoPlanta: summary.versaoPlanta,
+        hashPlanta: 'h_${summary.lojaCodigo}_v${summary.versaoPlanta}'.padRight(64, '0'),
+        documento: const PlantaDocument(
+          schemaVersion: 1,
+          blocks: [
+            WalkableBoundaryBlock(
+              id: 'wb-1',
+              x: 0,
+              y: 0,
+              width: 14,
+              height: 12,
+            ),
+          ],
+        ),
+        posicoes: const [
+          PublicPosicao(
+            id: 'gond-1:esquerda:1',
+            gondolaId: 'gond-1',
+            codigo: 'C01-E01',
+            corredor: 'C01',
+            lado: 'esquerda',
+            secaoId: 'sec-1',
+            secaoNome: 'Mercearia',
+            x: 3,
+            y: 3.5,
+            paradaX: 2.5,
+            paradaY: 3.5,
           ),
         ],
-      ),
-      posicoes: const [
-        PublicPosicao(
-          id: 'gond-1:esquerda:1',
-          gondolaId: 'gond-1',
-          codigo: 'C01-E01',
-          corredor: 'C01',
-          lado: 'esquerda',
-          secaoId: 'sec-1',
-          secaoNome: 'Mercearia',
-          x: 3,
-          y: 3.5,
-          paradaX: 2.5,
-          paradaY: 3.5,
-        ),
-      ],
-    );
-  }
-
-  @override
-  Future<CatalogoSnapshotPayload> getCatalogoSnapshot({
-    required String lojaId,
-  }) async {
-    if (offline) throw Exception('Sem conexao');
-    return CatalogoSnapshotPayload(
+      );
+    },
+    onCatalogo: (lojaId) async => CatalogoSnapshotPayload(
       lojaId: lojaId,
       redeId: 'rede-1',
       versaoCatalogo: 2,
@@ -193,41 +159,16 @@ class _BuyerFlowApiStub implements BuyerSyncApiClient {
           ],
         ),
       ],
-    );
-  }
-
-  @override
-  Future<({Uint8List bytes, String contentType})> downloadMedia({
-    required String relativeOrAbsoluteUrl,
-  }) async {
-    if (failMedia || offline) {
-      throw Exception('Midia indisponivel offline');
-    }
-    return (bytes: _valid1x1Png, contentType: 'image/png');
-  }
-
-  @override
-  Future<OutboxFlushOutcome> sendOutboxEvents({
-    required String lojaId,
-    required List<OutboxEventRecord> events,
-  }) async {
-    if (offline) {
-      throw Exception('Sem conexao');
-    }
-    return OutboxFlushOutcome(
-      accepted: events.length,
-      duplicates: 0,
-      rejected: 0,
-      processedKeys: [for (final e in events) e.idempotencyKey],
-    );
-  }
+    ),
+    onMedia: (_) async => (bytes: _valid1x1Png, contentType: 'image/png'),
+  );
 }
 
 void main() {
   testWidgets('Comprador entra sem login por GPS ou QR, abre cache offline em falha e busca com tolerancia a acentos e EAN', (tester) async {
     final repo = StoreLocalRepository.inMemory();
     addTearDown(repo.close);
-    final api = _BuyerFlowApiStub();
+    final api = _buildBuyerFlowApi();
 
     await tester.pumpWidget(
       WayfinderApp(

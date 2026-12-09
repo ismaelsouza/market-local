@@ -31,6 +31,9 @@ import type { AuthenticatedPrincipal } from "./roles.js";
 
 const MAX_REFERENCE_BYTES = 10 * 1024 * 1024;
 const MAX_KEPT_VERSIONS = 5;
+const PLANTA_SELECT_COLUMNS = `id, loja_id, nome, andar, ordem, ativa, versao_planta,
+              georref_lat, georref_lon, georref_azimute,
+              referencia_fundo, rascunho, updated_at, created_at`;
 
 const ALLOWED_REFERENCE_EXT: Record<string, string> = {
   "image/png": "png",
@@ -49,7 +52,7 @@ function isValidLojaReferenceStorageKey(lojaId: string, storageKey: string): boo
   );
 }
 
-export type PlantaRecord = {
+type PlantaRecord = {
   id: string;
   loja_id: string;
   nome: string;
@@ -65,7 +68,7 @@ export type PlantaRecord = {
   created_at: string;
 };
 
-export type PlantaVersaoSummary = {
+type PlantaVersaoSummary = {
   id: string;
   planta_id: string;
   versao_planta: number;
@@ -73,7 +76,7 @@ export type PlantaVersaoSummary = {
   publicada_em: string;
 };
 
-export type PlantaDomainError = {
+type PlantaDomainError = {
   statusCode: 400 | 403 | 404 | 409 | 422 | 502;
   message: string;
   code?: string;
@@ -124,6 +127,24 @@ type AnchorCodigoRow = {
   tag_id: number;
   ativa: boolean;
 };
+
+function allocateNextTagId(
+  usedIds: ReadonlySet<number>,
+  family: AprilTagFamilyName,
+): Result<number, PlantaDomainError> {
+  let candidate = 1;
+  while (usedIds.has(candidate) && candidate < 63) {
+    candidate++;
+  }
+  if (usedIds.has(candidate)) {
+    return err({
+      statusCode: 409,
+      code: "ANCHOR_CODE_REUSE_FORBIDDEN",
+      message: `Limite de identificadores fisicos atingido para ${family} nesta Loja.`,
+    });
+  }
+  return ok(candidate);
+}
 
 async function listRetiredAnchorCodes(
   executor: SqlExecutor,
@@ -210,18 +231,11 @@ async function syncAnchorCodes(
       if (existing && existing.tag_family === family) {
         resolvedTagId = existing.tag_id;
       } else {
-        let candidate = 1;
-        while (familyMap.has(candidate) && candidate < 63) {
-          candidate++;
+        const allocated = allocateNextTagId(new Set(familyMap.keys()), family);
+        if (!allocated.success) {
+          return allocated;
         }
-        if (familyMap.has(candidate)) {
-          return err({
-            statusCode: 409,
-            code: "ANCHOR_CODE_REUSE_FORBIDDEN",
-            message: `Limite de identificadores fisicos atingido para ${family} nesta Loja.`,
-          });
-        }
-        resolvedTagId = candidate;
+        resolvedTagId = allocated.data;
       }
     } else {
       const ownerCode = familyMap.get(resolvedTagId);
@@ -283,7 +297,7 @@ function parseReferenceFromJson(raw: unknown): ReferenciaFundoCalibracao | null 
   return parsed.success ? parsed.output : null;
 }
 
-function rowToGeoref(row: {
+export function rowToGeoref(row: {
   georref_lat: number | null;
   georref_lon: number | null;
   georref_azimute: number | null;
@@ -336,7 +350,7 @@ function toVersaoSummary(row: PlantaVersaoRow): PlantaVersaoSummary {
   };
 }
 
-function stripReferenceForSnapshot(doc: PlantaDocument): PlantaDocument {
+export function stripReferenceForSnapshot(doc: PlantaDocument): PlantaDocument {
   return snapPlantaDocument({
     schema_version: doc.schema_version,
     blocks: doc.blocks,
@@ -470,9 +484,7 @@ export class PlantaService {
 
     const retiredAnchorCodes = await listRetiredAnchorCodes(this.database, lojaId);
     const rowRes = await this.database.query<PlantaRow>(
-      `SELECT id, loja_id, nome, andar, ordem, ativa, versao_planta,
-              georref_lat, georref_lon, georref_azimute,
-              referencia_fundo, rascunho, updated_at, created_at
+      `SELECT ${PLANTA_SELECT_COLUMNS}
        FROM plantas
        WHERE loja_id = $1 AND ativa = TRUE
        LIMIT 1`,
@@ -548,9 +560,7 @@ export class PlantaService {
       const georef = snappedDoc.georreferenciamento ?? null;
 
       const existingRes = await tx.query<PlantaRow>(
-        `SELECT id, loja_id, nome, andar, ordem, ativa, versao_planta,
-                georref_lat, georref_lon, georref_azimute,
-                referencia_fundo, rascunho, updated_at, created_at
+        `SELECT ${PLANTA_SELECT_COLUMNS}
          FROM plantas
          WHERE loja_id = $1 AND ativa = TRUE
          FOR UPDATE`,
@@ -599,9 +609,7 @@ export class PlantaService {
                  rascunho = $8::jsonb,
                  updated_at = now()
              WHERE id = $1
-             RETURNING id, loja_id, nome, andar, ordem, ativa, versao_planta,
-                       georref_lat, georref_lon, georref_azimute,
-                       referencia_fundo, rascunho, updated_at, created_at`,
+             RETURNING ${PLANTA_SELECT_COLUMNS}`,
             [
               existing.id,
               nome,
@@ -624,9 +632,7 @@ export class PlantaService {
                (SELECT COALESCE(MAX(ordem) + 1, 0) FROM plantas WHERE loja_id = $1),
                TRUE, 0, $4, $5, $6, $7::jsonb, $8::jsonb
              )
-             RETURNING id, loja_id, nome, andar, ordem, ativa, versao_planta,
-                       georref_lat, georref_lon, georref_azimute,
-                       referencia_fundo, rascunho, updated_at, created_at`,
+             RETURNING ${PLANTA_SELECT_COLUMNS}`,
             [
               lojaId,
               nome,
@@ -784,6 +790,72 @@ export class PlantaService {
     return ok(obj.data);
   }
 
+  private async commitPlantaVersion(
+    tx: SqlExecutor,
+    params: {
+      plantaId: string;
+      snapshot: PlantaDocument;
+      georef: GeorreferenciamentoAfim | null;
+      actorId: string;
+      updateGeorefColumns: boolean;
+    },
+  ): Promise<{ updated: PlantaRow; versoes: PlantaVersaoSummary[] }> {
+    const updatedRes = params.updateGeorefColumns
+      ? await tx.query<PlantaRow>(
+          `UPDATE plantas
+           SET versao_planta = versao_planta + 1,
+               rascunho = $2::jsonb,
+               georref_lat = $3,
+               georref_lon = $4,
+               georref_azimute = $5,
+               updated_at = now()
+           WHERE id = $1
+           RETURNING ${PLANTA_SELECT_COLUMNS}`,
+          [
+            params.plantaId,
+            JSON.stringify(params.snapshot),
+            params.georef?.latitude ?? null,
+            params.georef?.longitude ?? null,
+            params.georef?.azimute ?? null,
+          ],
+        )
+      : await tx.query<PlantaRow>(
+          `UPDATE plantas
+           SET versao_planta = versao_planta + 1,
+               rascunho = $2::jsonb,
+               updated_at = now()
+           WHERE id = $1
+           RETURNING ${PLANTA_SELECT_COLUMNS}`,
+          [params.plantaId, JSON.stringify(params.snapshot)],
+        );
+    const updated = firstRowOrThrow(updatedRes.rows, "plantas commitVersion");
+    const effectiveGeoref = params.updateGeorefColumns
+      ? params.georef
+      : rowToGeoref(updated) ?? params.snapshot.georreferenciamento ?? null;
+
+    await tx.query(
+      `INSERT INTO planta_versoes (
+         planta_id, versao_planta, snapshot,
+         georref_lat, georref_lon, georref_azimute, publicada_por
+       )
+       VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7)`,
+      [
+        updated.id,
+        updated.versao_planta,
+        JSON.stringify(params.snapshot),
+        effectiveGeoref?.latitude ?? null,
+        effectiveGeoref?.longitude ?? null,
+        effectiveGeoref?.azimute ?? null,
+        params.actorId,
+      ],
+    );
+
+    await pruneOldVersions(tx, updated.id);
+    await syncPosicoes(tx, updated.id, generatePosicoes(params.snapshot));
+    const versoes = await listPlantaVersions(tx, updated.id);
+    return { updated, versoes };
+  }
+
   async publishPlanta(
     principal: AuthenticatedPrincipal,
     lojaId: string,
@@ -806,9 +878,7 @@ export class PlantaService {
 
     return this.database.withTransaction(async (tx) => {
       const existingRes = await tx.query<PlantaRow>(
-        `SELECT id, loja_id, nome, andar, ordem, ativa, versao_planta,
-                georref_lat, georref_lon, georref_azimute,
-                referencia_fundo, rascunho, updated_at, created_at
+        `SELECT ${PLANTA_SELECT_COLUMNS}
          FROM plantas
          WHERE loja_id = $1 AND ativa = TRUE
          FOR UPDATE`,
@@ -834,41 +904,13 @@ export class PlantaService {
         });
       }
 
-      const updatedRes = await tx.query<PlantaRow>(
-        `UPDATE plantas
-         SET versao_planta = versao_planta + 1,
-             rascunho = $2::jsonb,
-             updated_at = now()
-         WHERE id = $1
-         RETURNING id, loja_id, nome, andar, ordem, ativa, versao_planta,
-                   georref_lat, georref_lon, georref_azimute,
-                   referencia_fundo, rascunho, updated_at, created_at`,
-        [existing.id, JSON.stringify(snapshot)],
-      );
-      const updated = firstRowOrThrow(updatedRes.rows, "plantas publish");
-      const georef = rowToGeoref(updated) ?? snapshot.georreferenciamento ?? null;
-
-      await tx.query(
-        `INSERT INTO planta_versoes (
-           planta_id, versao_planta, snapshot,
-           georref_lat, georref_lon, georref_azimute, publicada_por
-         )
-         VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7)`,
-        [
-          updated.id,
-          updated.versao_planta,
-          JSON.stringify(snapshot),
-          georef?.latitude ?? null,
-          georef?.longitude ?? null,
-          georef?.azimute ?? null,
-          principal.id,
-        ],
-      );
-
-      await pruneOldVersions(tx, updated.id);
-      await syncPosicoes(tx, updated.id, generatePosicoes(snapshot));
-
-      const versoes = await listPlantaVersions(tx, updated.id);
+      const { updated, versoes } = await this.commitPlantaVersion(tx, {
+        plantaId: existing.id,
+        snapshot,
+        georef: null,
+        actorId: principal.id,
+        updateGeorefColumns: false,
+      });
       const retiredAnchorCodes = await listRetiredAnchorCodes(tx, lojaId);
       return ok({
         planta: toPlantaRecord(updated),
@@ -912,6 +954,7 @@ export class PlantaService {
         versao_restaurada_de: number;
         versoes: PlantaVersaoSummary[];
         validation: ValidationReport;
+        retired_anchor_codes: string[];
       },
       PlantaDomainError
     >
@@ -923,9 +966,7 @@ export class PlantaService {
 
     return this.database.withTransaction(async (tx) => {
       const existingRes = await tx.query<PlantaRow>(
-        `SELECT id, loja_id, nome, andar, ordem, ativa, versao_planta,
-                georref_lat, georref_lon, georref_azimute,
-                referencia_fundo, rascunho, updated_at, created_at
+        `SELECT ${PLANTA_SELECT_COLUMNS}
          FROM plantas
          WHERE loja_id = $1 AND ativa = TRUE
          FOR UPDATE`,
@@ -971,50 +1012,15 @@ export class PlantaService {
       };
       const georef = rowToGeoref(target) ?? restoredDoc.georreferenciamento ?? null;
 
-      const updatedRes = await tx.query<PlantaRow>(
-        `UPDATE plantas
-         SET versao_planta = versao_planta + 1,
-             rascunho = $2::jsonb,
-             georref_lat = $3,
-             georref_lon = $4,
-             georref_azimute = $5,
-             updated_at = now()
-         WHERE id = $1
-         RETURNING id, loja_id, nome, andar, ordem, ativa, versao_planta,
-                   georref_lat, georref_lon, georref_azimute,
-                   referencia_fundo, rascunho, updated_at, created_at`,
-        [
-          existing.id,
-          JSON.stringify(restoredDoc),
-          georef?.latitude ?? null,
-          georef?.longitude ?? null,
-          georef?.azimute ?? null,
-        ],
-      );
-      const updated = firstRowOrThrow(updatedRes.rows, "plantas rollback");
-
-      await tx.query(
-        `INSERT INTO planta_versoes (
-           planta_id, versao_planta, snapshot,
-           georref_lat, georref_lon, georref_azimute, publicada_por
-         )
-         VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7)`,
-        [
-          updated.id,
-          updated.versao_planta,
-          JSON.stringify(restoredDoc),
-          georef?.latitude ?? null,
-          georef?.longitude ?? null,
-          georef?.azimute ?? null,
-          principal.id,
-        ],
-      );
-
-      await pruneOldVersions(tx, updated.id);
-      await syncPosicoes(tx, updated.id, generatePosicoes(restoredDoc));
+      const { updated, versoes } = await this.commitPlantaVersion(tx, {
+        plantaId: existing.id,
+        snapshot: restoredDoc,
+        georef,
+        actorId: principal.id,
+        updateGeorefColumns: true,
+      });
 
       const planta = toPlantaRecord(updated);
-      const versoes = await listPlantaVersions(tx, updated.id);
       const validation = validatePlantaDocument(planta.rascunho);
 
       return ok({
@@ -1048,9 +1054,7 @@ export class PlantaService {
 
     return this.database.withTransaction(async (tx) => {
       const existingRes = await tx.query<PlantaRow>(
-        `SELECT id, loja_id, nome, andar, ordem, ativa, versao_planta,
-                georref_lat, georref_lon, georref_azimute,
-                referencia_fundo, rascunho, updated_at, created_at
+        `SELECT ${PLANTA_SELECT_COLUMNS}
          FROM plantas
          WHERE loja_id = $1 AND ativa = TRUE
          FOR UPDATE`,
@@ -1086,13 +1090,18 @@ export class PlantaService {
       const family: AprilTagFamilyName = foundAnchor.familia ?? "tagStandard41h12";
       let resolvedTagId = foundAnchor.tag_id;
       if (resolvedTagId === undefined) {
-        const nextIdRes = await tx.query<{ next_id: number }>(
-          `SELECT COALESCE(MAX(tag_id) + 1, 1) AS next_id
+        const usedIdsRes = await tx.query<{ tag_id: number }>(
+          `SELECT tag_id
            FROM loja_ancora_codigos
            WHERE loja_id = $1 AND tag_family = $2`,
           [lojaId, family],
         );
-        resolvedTagId = nextIdRes.rows[0]?.next_id ?? 1;
+        const usedIds = new Set(usedIdsRes.rows.map((r) => r.tag_id));
+        const allocated = allocateNextTagId(usedIds, family);
+        if (!allocated.success) {
+          return allocated;
+        }
+        resolvedTagId = allocated.data;
       }
 
       await tx.query(
@@ -1115,9 +1124,7 @@ export class PlantaService {
          SET rascunho = $2::jsonb,
              updated_at = now()
          WHERE id = $1
-         RETURNING id, loja_id, nome, andar, ordem, ativa, versao_planta,
-                   georref_lat, georref_lon, georref_azimute,
-                   referencia_fundo, rascunho, updated_at, created_at`,
+         RETURNING ${PLANTA_SELECT_COLUMNS}`,
         [existing.id, JSON.stringify(nextDoc)],
       );
       const savedRow = firstRowOrThrow(savedRes.rows, "deactivateAnchor");
@@ -1142,27 +1149,17 @@ export class PlantaService {
       return access;
     }
 
-    const metaRes = await this.database.query<{
-      loja_codigo: string;
-      loja_nome: string;
-      rede_nome: string;
-    }>(
-      `SELECT l.codigo AS loja_codigo, l.nome AS loja_nome, r.nome AS rede_nome
-       FROM lojas l
-       INNER JOIN redes r ON r.id = l.rede_id
-       WHERE l.id = $1
-       LIMIT 1`,
-      [lojaId],
+    const redeRes = await this.database.query<{ nome: string }>(
+      `SELECT nome FROM redes WHERE id = $1 LIMIT 1`,
+      [access.data.rede_id],
     );
-    const meta = metaRes.rows[0];
-    if (!meta) {
+    const rede = redeRes.rows[0];
+    if (!rede) {
       return err({ statusCode: 404, message: "Loja nao encontrada" });
     }
 
     const plantaRes = await this.database.query<PlantaRow>(
-      `SELECT id, loja_id, nome, andar, ordem, ativa, versao_planta,
-              georref_lat, georref_lon, georref_azimute,
-              referencia_fundo, rascunho, updated_at, created_at
+      `SELECT ${PLANTA_SELECT_COLUMNS}
        FROM plantas
        WHERE loja_id = $1 AND ativa = TRUE
        LIMIT 1`,
@@ -1205,9 +1202,9 @@ export class PlantaService {
     }
 
     const pdfBytes = await generateAnchorsPdf({
-      redeNome: meta.rede_nome,
-      lojaCodigo: meta.loja_codigo,
-      lojaNome: meta.loja_nome,
+      redeNome: rede.nome,
+      lojaCodigo: access.data.codigo,
+      lojaNome: access.data.nome,
       anchors: printable,
     });
     return ok(pdfBytes);
@@ -1222,30 +1219,20 @@ export class PlantaService {
       return access;
     }
 
-    const metaRes = await this.database.query<{
-      loja_codigo: string;
-      loja_nome: string;
-      rede_nome: string;
-      rede_slug: string;
-    }>(
-      `SELECT l.codigo AS loja_codigo, l.nome AS loja_nome,
-              r.nome AS rede_nome, r.slug AS rede_slug
-       FROM lojas l
-       INNER JOIN redes r ON r.id = l.rede_id
-       WHERE l.id = $1
-       LIMIT 1`,
-      [lojaId],
+    const redeRes = await this.database.query<{ nome: string; slug: string }>(
+      `SELECT nome, slug FROM redes WHERE id = $1 LIMIT 1`,
+      [access.data.rede_id],
     );
-    const meta = metaRes.rows[0];
-    if (!meta) {
+    const rede = redeRes.rows[0];
+    if (!rede) {
       return err({ statusCode: 404, message: "Loja nao encontrada" });
     }
 
-    const qrPayload = `wayfinder://loja/${lojaId}?rede=${encodeURIComponent(meta.rede_slug)}&codigo=${encodeURIComponent(meta.loja_codigo)}`;
+    const qrPayload = `wayfinder://loja/${lojaId}?rede=${encodeURIComponent(rede.slug)}&codigo=${encodeURIComponent(access.data.codigo)}`;
     const pdfBytes = await generateEntryPosterPdf({
-      redeNome: meta.rede_nome,
-      lojaCodigo: meta.loja_codigo,
-      lojaNome: meta.loja_nome,
+      redeNome: rede.nome,
+      lojaCodigo: access.data.codigo,
+      lojaNome: access.data.nome,
       qrPayload,
     });
     return ok(pdfBytes);

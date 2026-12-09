@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:wayfinder_app/demandas/demandas_api_client.dart';
+import 'package:wayfinder_app/shared/api_http_client.dart';
 
 void main() {
   test('HttpDemandasApiClient consulta GET /lojas/:lojaId/demandas/sem-localizacao e propaga erros', () async {
@@ -57,7 +58,7 @@ void main() {
         lojaId: 'loja-outra',
       ),
       throwsA(
-        isA<DemandasApiException>()
+        isA<ApiException>()
             .having((e) => e.statusCode, 'statusCode', 403),
       ),
     );

@@ -113,13 +113,3 @@ class LojaSummary {
     );
   }
 }
-
-class AdminApiException implements Exception {
-  const AdminApiException(this.statusCode, this.message);
-
-  final int statusCode;
-  final String message;
-
-  @override
-  String toString() => 'AdminApiException($statusCode): $message';
-}

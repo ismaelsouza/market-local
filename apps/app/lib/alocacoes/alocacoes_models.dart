@@ -1,6 +1,6 @@
-import 'dart:typed_data';
-
 import 'package:planta_core/planta_core.dart' show AlocacaoTipo;
+
+import '../shared/api_http_client.dart';
 
 export 'package:planta_core/planta_core.dart' show AlocacaoTipo;
 
@@ -143,7 +143,6 @@ class CatalogoVersaoSummary {
     required this.id,
     required this.lojaId,
     required this.versaoCatalogo,
-    this.publicadaPor,
     required this.publicadaEm,
   });
 
@@ -152,7 +151,6 @@ class CatalogoVersaoSummary {
       id: json['id'] as String,
       lojaId: json['loja_id'] as String,
       versaoCatalogo: (json['versao_catalogo'] as num).toInt(),
-      publicadaPor: json['publicada_por'] as String?,
       publicadaEm: json['publicada_em'] as String,
     );
   }
@@ -160,7 +158,6 @@ class CatalogoVersaoSummary {
   final String id;
   final String lojaId;
   final int versaoCatalogo;
-  final String? publicadaPor;
   final String publicadaEm;
 }
 
@@ -329,23 +326,6 @@ class DeleteAlocacaoOutcome {
   final List<CatalogoVersaoSummary> versoes;
 }
 
-class AlocacaoCsvLineError {
-  const AlocacaoCsvLineError({
-    required this.line,
-    required this.reason,
-  });
-
-  factory AlocacaoCsvLineError.fromJson(Map<String, dynamic> json) {
-    return AlocacaoCsvLineError(
-      line: (json['line'] as num).toInt(),
-      reason: json['reason'] as String,
-    );
-  }
-
-  final int line;
-  final String reason;
-}
-
 class AlocacaoCsvPreviewResult {
   const AlocacaoCsvPreviewResult({
     required this.totalRows,
@@ -361,7 +341,7 @@ class AlocacaoCsvPreviewResult {
       validCount: (json['valid_count'] as num).toInt(),
       errorCount: (json['error_count'] as num).toInt(),
       errors: rawErrors
-          .map((e) => AlocacaoCsvLineError.fromJson(e as Map<String, dynamic>))
+          .map((e) => CsvLineError.fromJson(e as Map<String, dynamic>))
           .toList(),
     );
   }
@@ -369,7 +349,7 @@ class AlocacaoCsvPreviewResult {
   final int totalRows;
   final int validCount;
   final int errorCount;
-  final List<AlocacaoCsvLineError> errors;
+  final List<CsvLineError> errors;
 }
 
 class AlocacaoCsvConfirmResult {
@@ -398,14 +378,4 @@ class AlocacaoCsvConfirmResult {
   final int versaoCatalogo;
   final int versaoPlanta;
   final List<CatalogoVersaoSummary> versoes;
-}
-
-class AlocacaoDownloadedFile {
-  const AlocacaoDownloadedFile({
-    required this.bytes,
-    required this.contentType,
-  });
-
-  final Uint8List bytes;
-  final String contentType;
 }

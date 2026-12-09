@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wayfinder_app/admin/admin_api_client.dart';
 import 'package:wayfinder_app/admin/admin_models.dart';
 import 'package:wayfinder_app/admin/admin_panel_screen.dart';
 import 'package:wayfinder_app/admin/admin_session_controller.dart';
@@ -9,76 +8,9 @@ import 'package:wayfinder_app/alocacoes/alocacoes_models.dart';
 import 'package:wayfinder_app/demandas/demandas_api_client.dart';
 import 'package:wayfinder_app/demandas/demandas_models.dart';
 import 'package:wayfinder_app/design_system/wayfinder_theme.dart';
+import 'package:wayfinder_app/shared/api_http_client.dart';
 
-class _DemandasAdminStub implements AdminApiClient {
-  _DemandasAdminStub(this.session, this.lojas);
-
-  final AuthSession session;
-  final List<LojaSummary> lojas;
-
-  @override
-  Future<AuthSession> login({required String email, required String password}) async =>
-      session;
-
-  @override
-  Future<AuthSession> refresh({required String refreshToken}) async => session;
-
-  @override
-  Future<void> logout({required String refreshToken}) async {}
-
-  @override
-  Future<List<RedeSummary>> listRedes({required String accessToken}) async => const [];
-
-  @override
-  Future<RedeSummary> createRede({
-    required String accessToken,
-    required String nome,
-    required String slug,
-  }) =>
-      throw UnimplementedError();
-
-  @override
-  Future<AdminAccount> createRedeAdmin({
-    required String accessToken,
-    required String redeId,
-    required String email,
-    required String password,
-  }) =>
-      throw UnimplementedError();
-
-  @override
-  Future<List<LojaSummary>> listLojas({required String accessToken}) async => lojas;
-
-  @override
-  Future<LojaSummary> createLoja({
-    required String accessToken,
-    required String codigo,
-    required String nome,
-    double? latitude,
-    double? longitude,
-  }) =>
-      throw UnimplementedError();
-
-  @override
-  Future<List<AdminAccount>> listOperadores({required String accessToken}) async => const [];
-
-  @override
-  Future<AdminAccount> createOperador({
-    required String accessToken,
-    required String email,
-    required String password,
-    required List<String> lojaIds,
-  }) =>
-      throw UnimplementedError();
-
-  @override
-  Future<AdminAccount> reassignOperadorLojas({
-    required String accessToken,
-    required String accountId,
-    required List<String> lojaIds,
-  }) =>
-      throw UnimplementedError();
-}
+import 'support/fake_admin_api_client.dart';
 
 class _DemandasClientStub implements DemandasApiClient {
   @override
@@ -180,16 +112,6 @@ class _DemandasAlocacoesStub implements AlocacoesApiClient {
       throw UnimplementedError();
 
   @override
-  Future<UpsertAlocacaoOutcome> updateAlocacao({
-    required String accessToken,
-    required String lojaId,
-    required String alocacaoId,
-    required AlocacaoTipo tipo,
-    String? dica,
-  }) =>
-      throw UnimplementedError();
-
-  @override
   Future<DeleteAlocacaoOutcome> deleteAlocacao({
     required String accessToken,
     required String lojaId,
@@ -198,7 +120,7 @@ class _DemandasAlocacoesStub implements AlocacoesApiClient {
       throw UnimplementedError();
 
   @override
-  Future<AlocacaoDownloadedFile> downloadCsvTemplate({
+  Future<DownloadedFile> downloadCsvTemplate({
     required String accessToken,
     required String lojaId,
   }) =>
@@ -252,7 +174,7 @@ void main() {
     ];
 
     final sessionCtrl = AdminSessionController(
-      apiClient: _DemandasAdminStub(session, lojas),
+      apiClient: FakeAdminApiClient(session, lojas),
     );
 
     await tester.pumpWidget(

@@ -334,6 +334,8 @@ sealed class PlantaBlock {
 
   final String id;
 
+  double get x;
+  double get y;
   PlantaBlockType get type;
 
   Map<String, dynamic> toJson();
@@ -349,11 +351,13 @@ class WalkableBoundaryBlock extends PlantaBlock {
     this.label,
   });
 
-  final double x;
-  final double y;
+  final String? label;
   final double width;
   final double height;
-  final String? label;
+  @override
+  final double x;
+  @override
+  final double y;
 
   @override
   PlantaBlockType get type => PlantaBlockType.walkableBoundary;
@@ -414,7 +418,9 @@ class OpeningBlock extends PlantaBlock {
     this.label,
   });
 
+  @override
   final double x;
+  @override
   final double y;
   final double width;
   final int rotation;
@@ -488,7 +494,9 @@ class GondolaRunBlock extends PlantaBlock {
     this.removedPosicaoIds = const {},
   });
 
+  @override
   final double x;
+  @override
   final double y;
   final double length;
   final double depth;
@@ -593,7 +601,9 @@ class FixtureBlock extends PlantaBlock {
     this.label,
   });
 
+  @override
   final double x;
+  @override
   final double y;
   final double width;
   final double height;
@@ -668,7 +678,9 @@ class SectionBlock extends PlantaBlock {
     this.corHex,
   });
 
+  @override
   final double x;
+  @override
   final double y;
   final double width;
   final double height;
@@ -742,7 +754,9 @@ class AnchorBlock extends PlantaBlock {
   });
 
   final String codigo;
+  @override
   final double x;
+  @override
   final double y;
   final int rotation;
   final bool ativa;
@@ -848,17 +862,6 @@ class GeneratedPosicao {
   final String? secaoId;
   final MetricPoint ponto;
   final MetricPoint parada;
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'gondola_id': gondolaId,
-        'codigo': codigo,
-        'corredor': corredor,
-        'lado': lado,
-        if (secaoId != null) 'secao_id': secaoId,
-        'ponto': {'x': ponto.x, 'y': ponto.y},
-        'parada': {'x': parada.x, 'y': parada.y},
-      };
 }
 
 /// Documento metrico canonico da `Planta`.

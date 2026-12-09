@@ -85,6 +85,18 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
     }
   }
 
+  void _clearDecodedImage() {
+    final previous = _decodedReferenceImage;
+    if (previous != null && mounted) {
+      setState(() {
+        _decodedReferenceImage = null;
+      });
+    } else {
+      _decodedReferenceImage = null;
+    }
+    previous?.dispose();
+  }
+
   void _syncReferenceImage() {
     final bytes = _controller.referenceBytes;
     final contentType = _controller.referenceContentType;
@@ -95,45 +107,21 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
     if (bytes == null) {
       _decodeToken++;
       _pdfSheetSizePx = null;
-      final previous = _decodedReferenceImage;
-      if (previous != null && mounted) {
-        setState(() {
-          _decodedReferenceImage = null;
-        });
-      } else {
-        _decodedReferenceImage = null;
-      }
-      previous?.dispose();
+      _clearDecodedImage();
       return;
     }
 
     if (contentType == 'application/pdf') {
       _decodeToken++;
       _pdfSheetSizePx = _parsePdfMediaBoxSize(bytes);
-      final previous = _decodedReferenceImage;
-      if (previous != null && mounted) {
-        setState(() {
-          _decodedReferenceImage = null;
-        });
-      } else {
-        _decodedReferenceImage = null;
-      }
-      previous?.dispose();
+      _clearDecodedImage();
       return;
     }
 
     _pdfSheetSizePx = null;
     if (contentType != 'image/png' && contentType != 'image/jpeg') {
       _decodeToken++;
-      final previous = _decodedReferenceImage;
-      if (previous != null && mounted) {
-        setState(() {
-          _decodedReferenceImage = null;
-        });
-      } else {
-        _decodedReferenceImage = null;
-      }
-      previous?.dispose();
+      _clearDecodedImage();
       return;
     }
     _decodeReferenceImage(bytes);
@@ -180,11 +168,7 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
       previous?.dispose();
     } on Exception catch (_) {
       if (!mounted || token != _decodeToken) return;
-      final previous = _decodedReferenceImage;
-      setState(() {
-        _decodedReferenceImage = null;
-      });
-      previous?.dispose();
+      _clearDecodedImage();
     }
   }
 
@@ -244,27 +228,16 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
   }
 
   Future<void> _openReferenceCalibrationDialog() async {
-    final result = await showDialog<_ReferenceDialogResult>(
+    final picked = await showDialog<({PickedReferenceFile file, String distText})>(
       context: context,
       builder: (_) => _ReferenceCalibrationDialog(
         picker: widget.referenceFilePicker ?? pickReferenceFile,
       ),
     );
 
-    if (!mounted || result == null) return;
-    if (result.startInteractiveRuler) {
-      _controller.startRulerCalibration(result.file);
-      return;
-    }
-
-    await _controller.uploadAndCalibrateReference(
-      fileName: result.file.fileName,
-      contentType: result.file.contentType,
-      bytes: result.file.bytes,
-      pontoAPx: MetricPoint(result.ax, result.ay),
-      pontoBPx: MetricPoint(result.bx, result.by),
-      distanciaMetros: result.distanciaMetros,
-    );
+    if (!mounted || picked == null) return;
+    _rulerDistCtrl.text = picked.distText;
+    _controller.startRulerCalibration(picked.file);
   }
 
   Future<void> _confirmRemovePosicao(GeneratedPosicao pos) async {
@@ -580,8 +553,6 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
                                 referenceImage: _decodedReferenceImage,
                                 pendingReferenceFileName:
                                     _controller.pendingReferenceFile?.fileName,
-                                referenceContentType:
-                                    _controller.referenceContentType,
                                 pdfSheetSizePx: _pdfSheetSizePx,
                                 selectedBlockId: _controller.selectedBlockId,
                                 isCalibratingRuler:
@@ -604,7 +575,7 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
                       const SizedBox(width: 10),
                       SizedBox(
                         width: 320,
-                        child: _buildRightInspector(selected, posicoes, report),
+                        child: _buildRightInspector(selected, posicoes),
                       ),
                     ],
                   ),
@@ -849,7 +820,6 @@ class _PlantaEditorScreenState extends State<PlantaEditorScreen> {
   Widget _buildRightInspector(
     PlantaBlock? selected,
     List<GeneratedPosicao> posicoes,
-    ValidationReport report,
   ) {
     return Material(
       color: WayfinderTokens.paper0,
@@ -1074,22 +1044,18 @@ class _BlockInspectorFormState extends State<_BlockInspectorForm> {
 
   void _loadFromBlock(PlantaBlock block) {
     _validationError = null;
+    _xCtrl.text = block.x.toString();
+    _yCtrl.text = block.y.toString();
     switch (block) {
       case final WalkableBoundaryBlock b:
-        _xCtrl.text = b.x.toString();
-        _yCtrl.text = b.y.toString();
         _wCtrl.text = b.width.toString();
         _hCtrl.text = b.height.toString();
         _textACtrl.text = b.label ?? '';
       case final OpeningBlock b:
-        _xCtrl.text = b.x.toString();
-        _yCtrl.text = b.y.toString();
         _wCtrl.text = b.width.toString();
         _openingKind = b.kind;
         _textACtrl.text = b.label ?? '';
       case final GondolaRunBlock b:
-        _xCtrl.text = b.x.toString();
-        _yCtrl.text = b.y.toString();
         _wCtrl.text = b.length.toString();
         _hCtrl.text = b.depth.toString();
         _textACtrl.text = b.corredor;
@@ -1097,22 +1063,16 @@ class _BlockInspectorFormState extends State<_BlockInspectorForm> {
         _gondolaLados = b.lados;
         _textBCtrl.text = b.secaoId ?? '';
       case final FixtureBlock b:
-        _xCtrl.text = b.x.toString();
-        _yCtrl.text = b.y.toString();
         _wCtrl.text = b.width.toString();
         _hCtrl.text = b.height.toString();
         _fixtureKind = b.kind;
         _textACtrl.text = b.label ?? '';
       case final SectionBlock b:
-        _xCtrl.text = b.x.toString();
-        _yCtrl.text = b.y.toString();
         _wCtrl.text = b.width.toString();
         _hCtrl.text = b.height.toString();
         _textACtrl.text = b.nome;
         _textBCtrl.text = b.corHex ?? '';
       case final AnchorBlock b:
-        _xCtrl.text = b.x.toString();
-        _yCtrl.text = b.y.toString();
         _textACtrl.text = b.codigo;
         _tamanhoCmCtrl.text = b.tamanhoCm.toString();
         _anchorFamilia = b.familia;
@@ -1288,6 +1248,50 @@ class _BlockInspectorFormState extends State<_BlockInspectorForm> {
     );
   }
 
+  Widget _twoFieldsRow({
+    required Key keyA,
+    required TextEditingController ctrlA,
+    required String labelA,
+    required Key keyB,
+    required TextEditingController ctrlB,
+    required String labelB,
+  }) {
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            key: keyA,
+            controller: ctrlA,
+            decoration: InputDecoration(labelText: labelA, isDense: true),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: TextField(
+            key: keyB,
+            controller: ctrlB,
+            decoration: InputDecoration(labelText: labelB, isDense: true),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _dimsRow() => _twoFieldsRow(
+        keyA: const Key('inspector-width-field'),
+        ctrlA: _wCtrl,
+        labelA: 'Largura (m)',
+        keyB: const Key('inspector-height-field'),
+        ctrlB: _hCtrl,
+        labelB: 'Altura (m)',
+      );
+
+  Widget _labelField() => TextField(
+        key: const Key('inspector-label-field'),
+        controller: _textACtrl,
+        decoration: const InputDecoration(labelText: 'Rotulo', isDense: true),
+      );
+
   @override
   Widget build(BuildContext context) {
     final b = widget.block;
@@ -1299,67 +1303,19 @@ class _BlockInspectorFormState extends State<_BlockInspectorForm> {
           style: WayfinderTypography.display(fontSize: 13),
         ),
         const SizedBox(height: 6),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                key: const Key('inspector-x-field'),
-                controller: _xCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'X (m)',
-                  isDense: true,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: TextField(
-                key: const Key('inspector-y-field'),
-                controller: _yCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Y (m)',
-                  isDense: true,
-                ),
-              ),
-            ),
-          ],
+        _twoFieldsRow(
+          keyA: const Key('inspector-x-field'),
+          ctrlA: _xCtrl,
+          labelA: 'X (m)',
+          keyB: const Key('inspector-y-field'),
+          ctrlB: _yCtrl,
+          labelB: 'Y (m)',
         ),
         const SizedBox(height: 6),
         if (b is WalkableBoundaryBlock) ...[
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('inspector-width-field'),
-                  controller: _wCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Largura (m)',
-                    isDense: true,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: TextField(
-                  key: const Key('inspector-height-field'),
-                  controller: _hCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Altura (m)',
-                    isDense: true,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          _dimsRow(),
           const SizedBox(height: 6),
-          TextField(
-            key: const Key('inspector-label-field'),
-            controller: _textACtrl,
-            decoration: const InputDecoration(
-              labelText: 'Rotulo',
-              isDense: true,
-            ),
-          ),
+          _labelField(),
         ] else if (b is OpeningBlock) ...[
           TextField(
             key: const Key('inspector-width-field'),
@@ -1386,65 +1342,24 @@ class _BlockInspectorFormState extends State<_BlockInspectorForm> {
             ),
           ),
           const SizedBox(height: 6),
-          TextField(
-            key: const Key('inspector-label-field'),
-            controller: _textACtrl,
-            decoration: const InputDecoration(
-              labelText: 'Rotulo',
-              isDense: true,
-            ),
-          ),
+          _labelField(),
         ] else if (b is GondolaRunBlock) ...[
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('inspector-corredor-field'),
-                  controller: _textACtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Corredor',
-                    isDense: true,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: TextField(
-                  key: const Key('inspector-modulos-field'),
-                  controller: _modulosCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Modulos',
-                    isDense: true,
-                  ),
-                ),
-              ),
-            ],
+          _twoFieldsRow(
+            keyA: const Key('inspector-corredor-field'),
+            ctrlA: _textACtrl,
+            labelA: 'Corredor',
+            keyB: const Key('inspector-modulos-field'),
+            ctrlB: _modulosCtrl,
+            labelB: 'Modulos',
           ),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('inspector-length-field'),
-                  controller: _wCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Comp. (m)',
-                    isDense: true,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: TextField(
-                  key: const Key('inspector-depth-field'),
-                  controller: _hCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Prof. (m)',
-                    isDense: true,
-                  ),
-                ),
-              ),
-            ],
+          _twoFieldsRow(
+            keyA: const Key('inspector-length-field'),
+            ctrlA: _wCtrl,
+            labelA: 'Comp. (m)',
+            keyB: const Key('inspector-depth-field'),
+            ctrlB: _hCtrl,
+            labelB: 'Prof. (m)',
           ),
           const SizedBox(height: 6),
           DropdownButtonFormField<GondolaLados>(
@@ -1472,31 +1387,7 @@ class _BlockInspectorFormState extends State<_BlockInspectorForm> {
             ),
           ),
         ] else if (b is FixtureBlock) ...[
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('inspector-width-field'),
-                  controller: _wCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Largura (m)',
-                    isDense: true,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: TextField(
-                  key: const Key('inspector-height-field'),
-                  controller: _hCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Altura (m)',
-                    isDense: true,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          _dimsRow(),
           const SizedBox(height: 6),
           DropdownButtonFormField<FixtureKind>(
             key: const Key('inspector-fixture-kind'),
@@ -1514,40 +1405,9 @@ class _BlockInspectorFormState extends State<_BlockInspectorForm> {
             ),
           ),
           const SizedBox(height: 6),
-          TextField(
-            key: const Key('inspector-label-field'),
-            controller: _textACtrl,
-            decoration: const InputDecoration(
-              labelText: 'Rotulo',
-              isDense: true,
-            ),
-          ),
+          _labelField(),
         ] else if (b is SectionBlock) ...[
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('inspector-width-field'),
-                  controller: _wCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Largura (m)',
-                    isDense: true,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: TextField(
-                  key: const Key('inspector-height-field'),
-                  controller: _hCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Altura (m)',
-                    isDense: true,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          _dimsRow(),
           const SizedBox(height: 6),
           TextField(
             key: const Key('inspector-nome-field'),
@@ -1745,26 +1605,6 @@ class _ParallelAislesWizardDialogState
   }
 }
 
-class _ReferenceDialogResult {
-  const _ReferenceDialogResult({
-    required this.file,
-    required this.startInteractiveRuler,
-    required this.ax,
-    required this.ay,
-    required this.bx,
-    required this.by,
-    required this.distanciaMetros,
-  });
-
-  final PickedReferenceFile file;
-  final bool startInteractiveRuler;
-  final double ax;
-  final double ay;
-  final double bx;
-  final double by;
-  final double distanciaMetros;
-}
-
 class _ReferenceCalibrationDialog extends StatefulWidget {
   const _ReferenceCalibrationDialog({required this.picker});
 
@@ -1777,10 +1617,6 @@ class _ReferenceCalibrationDialog extends StatefulWidget {
 
 class _ReferenceCalibrationDialogState
     extends State<_ReferenceCalibrationDialog> {
-  final _axCtrl = TextEditingController(text: '0');
-  final _ayCtrl = TextEditingController(text: '0');
-  final _bxCtrl = TextEditingController(text: '400');
-  final _byCtrl = TextEditingController(text: '0');
   final _distCtrl = TextEditingController(text: '10');
 
   PickedReferenceFile? _pickedFile;
@@ -1788,10 +1624,6 @@ class _ReferenceCalibrationDialogState
 
   @override
   void dispose() {
-    _axCtrl.dispose();
-    _ayCtrl.dispose();
-    _bxCtrl.dispose();
-    _byCtrl.dispose();
     _distCtrl.dispose();
     super.dispose();
   }
@@ -1835,46 +1667,6 @@ class _ReferenceCalibrationDialogState
                       : '${picked.fileName} (${picked.bytes.length} bytes)',
                 ),
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _axCtrl,
-                      decoration:
-                          const InputDecoration(labelText: 'Ponto A X (px)'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _ayCtrl,
-                      decoration:
-                          const InputDecoration(labelText: 'Ponto A Y (px)'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _bxCtrl,
-                      decoration:
-                          const InputDecoration(labelText: 'Ponto B X (px)'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _byCtrl,
-                      decoration:
-                          const InputDecoration(labelText: 'Ponto B Y (px)'),
-                    ),
-                  ),
-                ],
-              ),
               const SizedBox(height: 8),
               TextField(
                 key: const Key('ref-dist-meters-field'),
@@ -1892,45 +1684,17 @@ class _ReferenceCalibrationDialogState
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancelar'),
         ),
-        OutlinedButton(
+        ElevatedButton(
           key: const Key('ref-start-ruler-btn'),
           onPressed: picked == null
               ? null
               : () {
-                  Navigator.of(context).pop(
-                    _ReferenceDialogResult(
-                      file: picked,
-                      startInteractiveRuler: true,
-                      ax: 0,
-                      ay: 0,
-                      bx: 0,
-                      by: 0,
-                      distanciaMetros:
-                          double.tryParse(_distCtrl.text.trim()) ?? 10,
-                    ),
-                  );
+                  Navigator.of(context).pop((
+                    file: picked,
+                    distText: _distCtrl.text.trim(),
+                  ));
                 },
           child: const Text('Marcar 2 Pontos no Canvas'),
-        ),
-        ElevatedButton(
-          key: const Key('ref-apply-btn'),
-          onPressed: picked == null
-              ? null
-              : () {
-                  Navigator.of(context).pop(
-                    _ReferenceDialogResult(
-                      file: picked,
-                      startInteractiveRuler: false,
-                      ax: double.tryParse(_axCtrl.text.trim()) ?? 0,
-                      ay: double.tryParse(_ayCtrl.text.trim()) ?? 0,
-                      bx: double.tryParse(_bxCtrl.text.trim()) ?? 400,
-                      by: double.tryParse(_byCtrl.text.trim()) ?? 0,
-                      distanciaMetros:
-                          double.tryParse(_distCtrl.text.trim()) ?? 10,
-                    ),
-                  );
-                },
-          child: const Text('Enviar e Calibrar'),
         ),
       ],
     );

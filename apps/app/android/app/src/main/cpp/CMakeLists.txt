@@ -22,6 +22,4 @@ set_target_properties(wayfinder_apriltag_jni PROPERTIES
 
 target_link_libraries(wayfinder_apriltag_jni PRIVATE
   wayfinder_apriltag_core
-  log
-  m
 )

@@ -19,199 +19,152 @@ data class ExtractedLuminanceFrame(
     val intrinsics: CameraIntrinsicsData,
 )
 
-interface CameraPlaneSource {
-    val buffer: ByteBuffer
-    val rowStride: Int
-    val pixelStride: Int
-}
-
-interface CameraImageSource : AutoCloseable {
-    val width: Int
-    val height: Int
-    val format: Int
-    fun yPlane(): CameraPlaneSource
-}
-
-class AndroidCameraImageSource(
-    private val image: Image,
-) : CameraImageSource {
-    override val width: Int get() = image.width
-    override val height: Int get() = image.height
-    override val format: Int get() = image.format
-
-    override fun yPlane(): CameraPlaneSource {
-        val plane = image.planes[0]
-        return object : CameraPlaneSource {
-            override val buffer: ByteBuffer = plane.buffer
-            override val rowStride: Int = plane.rowStride
-            override val pixelStride: Int = plane.pixelStride
-        }
-    }
-
-    override fun close() {
-        image.close()
-    }
-}
-
 /**
- * Extrai somente o plano de luminancia Y de frames YUV_420_888, aplica rotacao do sensor
- * com ajuste dos parametros intrinsecos e fecha a Image em bloco finally obrigatorio.
+ * Extrai somente o plano de luminancia Y de frames YUV_420_888 em passagem unica
+ * (compactacao + rotacao do sensor) e fecha a Image imediatamente.
  */
 object LuminanceExtractor {
     const val YUV_420_888: Int = ImageFormat.YUV_420_888
 
     fun extractAndClose(
-        source: CameraImageSource,
+        image: Image,
         intrinsics: CameraIntrinsicsData,
         rotationDegrees: Int,
-    ): ExtractedLuminanceFrame? {
-        try {
-            if (source.format != YUV_420_888 || source.width <= 0 || source.height <= 0) {
-                return null
-            }
-
-            val srcW = source.width
-            val srcH = source.height
-            val plane = source.yPlane()
-            val buf = plane.buffer.duplicate()
-            buf.clear()
-
-            val rowStride = plane.rowStride
-            val pixelStride = plane.pixelStride
-            if (rowStride < srcW * pixelStride || pixelStride <= 0) {
-                return null
-            }
-
-            val requiredBytes =
-                (srcH - 1).toLong() * rowStride + (srcW - 1).toLong() * pixelStride + 1L
-            if (buf.remaining().toLong() < requiredBytes) {
-                return null
-            }
-
-            val compactY = copyCompactYPlane(buf, srcW, srcH, rowStride, pixelStride)
-            return rotateLuminanceAndIntrinsics(compactY, srcW, srcH, intrinsics, rotationDegrees)
-        } finally {
-            source.close()
+    ): ExtractedLuminanceFrame? = image.use { img ->
+        if (img.format != YUV_420_888 || img.width <= 0 || img.height <= 0) {
+            return null
         }
+        val plane = img.planes[0]
+        extractYPlane(
+            buffer = plane.buffer,
+            width = img.width,
+            height = img.height,
+            rowStride = plane.rowStride,
+            pixelStride = plane.pixelStride,
+            intrinsics = intrinsics,
+            rotationDegrees = rotationDegrees,
+        )
     }
 
-    private fun copyCompactYPlane(
-        buf: ByteBuffer,
+    fun extractYPlane(
+        buffer: ByteBuffer,
         width: Int,
         height: Int,
         rowStride: Int,
         pixelStride: Int,
-    ): ByteArray {
-        val out = ByteArray(width * height)
-        if (pixelStride == 1 && rowStride == width) {
-            buf.get(out, 0, out.size)
-            return out
-        }
-
-        if (pixelStride == 1) {
-            for (y in 0 until height) {
-                buf.position(y * rowStride)
-                buf.get(out, y * width, width)
-            }
-            return out
-        }
-
-        for (y in 0 until height) {
-            val rowBase = y * rowStride
-            val outBase = y * width
-            for (x in 0 until width) {
-                out[outBase + x] = buf.get(rowBase + x * pixelStride)
-            }
-        }
-        return out
-    }
-
-    private fun rotateLuminanceAndIntrinsics(
-        src: ByteArray,
-        w: Int,
-        h: Int,
         intrinsics: CameraIntrinsicsData,
         rotationDegrees: Int,
-    ): ExtractedLuminanceFrame {
+    ): ExtractedLuminanceFrame? {
+        if (width <= 0 || height <= 0 || pixelStride <= 0 || rowStride < width * pixelStride) {
+            return null
+        }
+
+        val buf = buffer.duplicate()
+        buf.clear()
+        val requiredBytes =
+            (height - 1).toLong() * rowStride + (width - 1).toLong() * pixelStride + 1L
+        if (buf.remaining().toLong() < requiredBytes) {
+            return null
+        }
+
+        val out = ByteArray(width * height)
         val normalized = ((rotationDegrees % 360) + 360) % 360
-        return when (normalized) {
+
+        when (normalized) {
             90 -> {
-                val out = ByteArray(w * h)
-                val outW = h
-                for (y in 0 until h) {
-                    val outX = (h - 1) - y
-                    for (x in 0 until w) {
-                        out[x * outW + outX] = src[y * w + x]
+                val outW = height
+                for (y in 0 until height) {
+                    val rowBase = y * rowStride
+                    val outX = (height - 1) - y
+                    for (x in 0 until width) {
+                        out[x * outW + outX] = buf.get(rowBase + x * pixelStride)
                     }
                 }
-                ExtractedLuminanceFrame(
+                return ExtractedLuminanceFrame(
                     yPlane = out,
-                    width = h,
-                    height = w,
-                    stride = h,
+                    width = height,
+                    height = width,
+                    stride = height,
                     intrinsics = CameraIntrinsicsData(
                         fx = intrinsics.fy,
                         fy = intrinsics.fx,
-                        cx = (h - 1).toDouble() - intrinsics.cy,
+                        cx = (height - 1).toDouble() - intrinsics.cy,
                         cy = intrinsics.cx,
                     ),
                 )
             }
 
             180 -> {
-                val out = ByteArray(w * h)
-                for (y in 0 until h) {
-                    val outY = (h - 1) - y
-                    for (x in 0 until w) {
-                        val outX = (w - 1) - x
-                        out[outY * w + outX] = src[y * w + x]
+                for (y in 0 until height) {
+                    val rowBase = y * rowStride
+                    val outY = (height - 1) - y
+                    for (x in 0 until width) {
+                        val outX = (width - 1) - x
+                        out[outY * width + outX] = buf.get(rowBase + x * pixelStride)
                     }
                 }
-                ExtractedLuminanceFrame(
+                return ExtractedLuminanceFrame(
                     yPlane = out,
-                    width = w,
-                    height = h,
-                    stride = w,
+                    width = width,
+                    height = height,
+                    stride = width,
                     intrinsics = CameraIntrinsicsData(
                         fx = intrinsics.fx,
                         fy = intrinsics.fy,
-                        cx = (w - 1).toDouble() - intrinsics.cx,
-                        cy = (h - 1).toDouble() - intrinsics.cy,
+                        cx = (width - 1).toDouble() - intrinsics.cx,
+                        cy = (height - 1).toDouble() - intrinsics.cy,
                     ),
                 )
             }
 
             270 -> {
-                val out = ByteArray(w * h)
-                val outW = h
-                for (y in 0 until h) {
-                    val rowOffset = y * w
-                    for (x in 0 until w) {
-                        val outY = (w - 1) - x
-                        out[outY * outW + y] = src[rowOffset + x]
+                val outW = height
+                for (y in 0 until height) {
+                    val rowBase = y * rowStride
+                    for (x in 0 until width) {
+                        val outY = (width - 1) - x
+                        out[outY * outW + y] = buf.get(rowBase + x * pixelStride)
                     }
                 }
-                ExtractedLuminanceFrame(
+                return ExtractedLuminanceFrame(
                     yPlane = out,
-                    width = h,
-                    height = w,
-                    stride = h,
+                    width = height,
+                    height = width,
+                    stride = height,
                     intrinsics = CameraIntrinsicsData(
                         fx = intrinsics.fy,
                         fy = intrinsics.fx,
                         cx = intrinsics.cy,
-                        cy = (w - 1).toDouble() - intrinsics.cx,
+                        cy = (width - 1).toDouble() - intrinsics.cx,
                     ),
                 )
             }
 
-            else -> ExtractedLuminanceFrame(
-                yPlane = src,
-                width = w,
-                height = h,
-                stride = w,
-                intrinsics = intrinsics,
-            )
+            else -> {
+                if (pixelStride == 1 && rowStride == width) {
+                    buf.get(out, 0, out.size)
+                } else if (pixelStride == 1) {
+                    for (y in 0 until height) {
+                        buf.position(y * rowStride)
+                        buf.get(out, y * width, width)
+                    }
+                } else {
+                    for (y in 0 until height) {
+                        val rowBase = y * rowStride
+                        val outBase = y * width
+                        for (x in 0 until width) {
+                            out[outBase + x] = buf.get(rowBase + x * pixelStride)
+                        }
+                    }
+                }
+                return ExtractedLuminanceFrame(
+                    yPlane = out,
+                    width = width,
+                    height = height,
+                    stride = width,
+                    intrinsics = intrinsics,
+                )
+            }
         }
     }
 }

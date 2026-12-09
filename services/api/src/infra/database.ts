@@ -1,11 +1,6 @@
 import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
 import { err, ok, type Result } from "../types/result.js";
 
-export interface DatabaseHealthChecker {
-  ping(): Promise<Result<void, string>>;
-  close(): Promise<void>;
-}
-
 export interface SqlExecutor {
   query<T extends QueryResultRow = QueryResultRow>(
     text: string,
@@ -13,7 +8,9 @@ export interface SqlExecutor {
   ): Promise<QueryResult<T>>;
 }
 
-export interface DatabaseClient extends DatabaseHealthChecker, SqlExecutor {
+export interface DatabaseClient extends SqlExecutor {
+  ping(): Promise<Result<void, string>>;
+  close(): Promise<void>;
   withTransaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T>;
 }
 

@@ -76,73 +76,11 @@ static wf_track_entry_t *wf_find_or_alloc_track(wf_apriltag_ctx_t *ctx, int32_t 
   return &ctx->tracks[0];
 }
 
-static wf_detection_status_t wf_estimate_from_detection(
+static wf_detection_status_t wf_update_consistency(
     wf_apriltag_ctx_t *ctx,
-    apriltag_detection_t *det,
-    double tag_size_meters,
-    wf_camera_intrinsics_t intrinsics,
+    int32_t tag_id,
     wf_tag_pose_result_t *out_result) {
-  memset(out_result, 0, sizeof(*out_result));
-  out_result->tag_id = det->id;
-  out_result->tag_size_meters = tag_size_meters;
-  for (int i = 0; i < 4; i++) {
-    out_result->corners_px[i][0] = det->p[i][0];
-    out_result->corners_px[i][1] = det->p[i][1];
-  }
-
-  if (!wf_intrinsics_valid(intrinsics, tag_size_meters) || det->H == NULL) {
-    out_result->status = WF_STATUS_REJECTED_INVALID;
-    return WF_STATUS_REJECTED_INVALID;
-  }
-
-  apriltag_detection_info_t info;
-  info.det = det;
-  info.tagsize = tag_size_meters;
-  info.fx = intrinsics.fx;
-  info.fy = intrinsics.fy;
-  info.cx = intrinsics.cx;
-  info.cy = intrinsics.cy;
-
-  apriltag_pose_t pose;
-  memset(&pose, 0, sizeof(pose));
-  double err = estimate_tag_pose(&info, &pose);
-
-  if (pose.R == NULL || pose.t == NULL || pose.R->nrows != 3 ||
-      pose.R->ncols != 3 || pose.t->nrows != 3) {
-    if (pose.R) matd_destroy(pose.R);
-    if (pose.t) matd_destroy(pose.t);
-    out_result->status = WF_STATUS_REJECTED_INVALID;
-    return WF_STATUS_REJECTED_INVALID;
-  }
-
-  for (int i = 0; i < 3; i++) {
-    out_result->t_cam_tag[i] = pose.t->data[i];
-  }
-  for (int i = 0; i < 9; i++) {
-    out_result->r_cam_tag[i] = pose.R->data[i];
-  }
-  out_result->pose_error = err;
-
-  /* Eixo Z do tag no frame da camera corresponde a terceira coluna da rotacao R[:,2]. */
-  double nz = fabs(pose.R->data[8]);
-  double oblique_deg = acos(wf_clamp(nz, 0.0, 1.0)) * (180.0 / M_PI);
-  out_result->oblique_angle_deg = oblique_deg;
-
-  matd_destroy(pose.R);
-  matd_destroy(pose.t);
-
-  if (!isfinite(oblique_deg) || out_result->t_cam_tag[2] <= 0.0) {
-    out_result->status = WF_STATUS_REJECTED_INVALID;
-    return WF_STATUS_REJECTED_INVALID;
-  }
-
-  if (oblique_deg > ctx->config.max_oblique_angle_deg) {
-    out_result->consistent_frames = 0;
-    out_result->status = WF_STATUS_REJECTED_OBLIQUE;
-    return WF_STATUS_REJECTED_OBLIQUE;
-  }
-
-  wf_track_entry_t *track = wf_find_or_alloc_track(ctx, det->id);
+  wf_track_entry_t *track = wf_find_or_alloc_track(ctx, tag_id);
   if (track->consistent_frames == 0) {
     track->consistent_frames = 1;
   } else {
@@ -163,13 +101,74 @@ static wf_detection_status_t wf_estimate_from_detection(
   memcpy(track->last_r, out_result->r_cam_tag, sizeof(track->last_r));
 
   out_result->consistent_frames = track->consistent_frames;
-  if (track->consistent_frames < ctx->config.min_consistent_frames) {
-    out_result->status = WF_STATUS_PENDING_CONSISTENCY;
-    return WF_STATUS_PENDING_CONSISTENCY;
+  out_result->status =
+      track->consistent_frames < ctx->config.min_consistent_frames
+          ? WF_STATUS_PENDING_CONSISTENCY
+          : WF_STATUS_ACCEPTED;
+  return out_result->status;
+}
+
+static wf_detection_status_t wf_estimate_from_detection(
+    wf_apriltag_ctx_t *ctx,
+    apriltag_detection_t *det,
+    double tag_size_meters,
+    wf_camera_intrinsics_t intrinsics,
+    wf_tag_pose_result_t *out_result) {
+  memset(out_result, 0, sizeof(*out_result));
+  out_result->tag_id = det->id;
+
+  if (!wf_intrinsics_valid(intrinsics, tag_size_meters) || det->H == NULL) {
+    out_result->status = WF_STATUS_REJECTED_INVALID;
+    return WF_STATUS_REJECTED_INVALID;
   }
 
-  out_result->status = WF_STATUS_ACCEPTED;
-  return WF_STATUS_ACCEPTED;
+  apriltag_detection_info_t info;
+  info.det = det;
+  info.tagsize = tag_size_meters;
+  info.fx = intrinsics.fx;
+  info.fy = intrinsics.fy;
+  info.cx = intrinsics.cx;
+  info.cy = intrinsics.cy;
+
+  apriltag_pose_t pose;
+  memset(&pose, 0, sizeof(pose));
+  (void)estimate_tag_pose(&info, &pose);
+
+  if (pose.R == NULL || pose.t == NULL || pose.R->nrows != 3 ||
+      pose.R->ncols != 3 || pose.t->nrows != 3) {
+    if (pose.R) matd_destroy(pose.R);
+    if (pose.t) matd_destroy(pose.t);
+    out_result->status = WF_STATUS_REJECTED_INVALID;
+    return WF_STATUS_REJECTED_INVALID;
+  }
+
+  for (int i = 0; i < 3; i++) {
+    out_result->t_cam_tag[i] = pose.t->data[i];
+  }
+  for (int i = 0; i < 9; i++) {
+    out_result->r_cam_tag[i] = pose.R->data[i];
+  }
+
+  /* Eixo Z do tag no frame da camera corresponde a terceira coluna da rotacao R[:,2]. */
+  double nz = fabs(pose.R->data[8]);
+  double oblique_deg = acos(wf_clamp(nz, 0.0, 1.0)) * (180.0 / M_PI);
+  out_result->oblique_angle_deg = oblique_deg;
+
+  matd_destroy(pose.R);
+  matd_destroy(pose.t);
+
+  if (!isfinite(oblique_deg) || out_result->t_cam_tag[2] <= 0.0) {
+    out_result->status = WF_STATUS_REJECTED_INVALID;
+    return WF_STATUS_REJECTED_INVALID;
+  }
+
+  if (oblique_deg > ctx->config.max_oblique_angle_deg) {
+    out_result->consistent_frames = 0;
+    out_result->status = WF_STATUS_REJECTED_OBLIQUE;
+    return WF_STATUS_REJECTED_OBLIQUE;
+  }
+
+  return wf_update_consistency(ctx, det->id, out_result);
 }
 
 wf_detector_config_t wf_apriltag_default_config(wf_tag_family_t family) {

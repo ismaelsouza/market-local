@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
 import 'package:planta_core/planta_core.dart';
 
 import '../alocacoes/alocacoes_models.dart';
@@ -782,10 +783,12 @@ class StoreLocalRepository {
   final Duration manifestTimeout;
   final DateTime Function() _clock;
 
+  @visibleForTesting
+  bool Function()? onBeforeCommit;
+
   Future<StoreSyncOutcome> syncStore({
     required String lojaId,
     required BuyerSyncApiClient apiClient,
-    bool Function()? testFailMidTransaction,
   }) async {
     final existing = await _driver.getCachedStore(lojaId);
 
@@ -845,7 +848,7 @@ class StoreLocalRepository {
       planta: plantaPayload,
       produtosToReplace: catalogoPayload?.produtos,
       nowMs: nowMs,
-      testFailMidTransaction: testFailMidTransaction,
+      testFailMidTransaction: onBeforeCommit,
     );
 
     await _bestEffortFlushOutbox(apiClient: apiClient, lojaId: lojaId);
@@ -981,50 +984,6 @@ class StoreLocalRepository {
     } on Object catch (_) {}
   }
 
-  Future<SectionFallbackMatch?> findMatchingSection({
-    required String lojaId,
-    required String? categoria,
-  }) async {
-    if (categoria == null || categoria.trim().isEmpty) return null;
-    final cached = await _driver.getCachedStore(lojaId);
-    if (cached == null) return null;
-
-    final catNorm = normalizeSearchText(categoria);
-    if (catNorm.isEmpty) return null;
-
-    SectionBlock? partial;
-    for (final block in cached.planta.documento.blocks.whereType<SectionBlock>()) {
-      final secNorm = normalizeSearchText(block.nome);
-      if (secNorm == catNorm) {
-        return SectionFallbackMatch(
-          sectionId: block.id,
-          sectionNome: block.nome,
-          center: MetricPoint(
-            block.x + block.width / 2.0,
-            block.y + block.height / 2.0,
-          ),
-          corHex: block.corHex,
-        );
-      }
-      if (partial == null &&
-          secNorm.isNotEmpty &&
-          (secNorm.contains(catNorm) || catNorm.contains(secNorm))) {
-        partial = block;
-      }
-    }
-
-    if (partial == null) return null;
-    return SectionFallbackMatch(
-      sectionId: partial.id,
-      sectionNome: partial.nome,
-      center: MetricPoint(
-        partial.x + partial.width / 2.0,
-        partial.y + partial.height / 2.0,
-      ),
-      corHex: partial.corHex,
-    );
-  }
-
   Future<List<BuyerProduto>> findSimilarMappedProdutos({
     required String lojaId,
     required BuyerProduto produto,
@@ -1046,4 +1005,37 @@ class StoreLocalRepository {
   Future<void> clearAllCache() => _driver.clearAllCache();
 
   Future<void> close() => _driver.close();
+}
+
+SectionFallbackMatch? findMatchingSectionInDocument(
+  PlantaDocument document,
+  String? categoria,
+) {
+  if (categoria == null || categoria.trim().isEmpty) return null;
+  final catNorm = normalizeSearchText(categoria);
+  if (catNorm.isEmpty) return null;
+
+  SectionFallbackMatch toMatch(SectionBlock block) => SectionFallbackMatch(
+        sectionId: block.id,
+        sectionNome: block.nome,
+        center: MetricPoint(
+          block.x + block.width / 2.0,
+          block.y + block.height / 2.0,
+        ),
+        corHex: block.corHex,
+      );
+
+  SectionBlock? partial;
+  for (final block in document.blocks.whereType<SectionBlock>()) {
+    final secNorm = normalizeSearchText(block.nome);
+    if (secNorm == catNorm) {
+      return toMatch(block);
+    }
+    if (partial == null &&
+        secNorm.isNotEmpty &&
+        (secNorm.contains(catNorm) || catNorm.contains(secNorm))) {
+      partial = block;
+    }
+  }
+  return partial != null ? toMatch(partial) : null;
 }

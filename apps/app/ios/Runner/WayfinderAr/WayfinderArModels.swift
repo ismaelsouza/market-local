@@ -3,7 +3,6 @@ import simd
 
 struct WayfinderAnchorPlacement {
     let id: String
-    let codigo: String
     let tagId: Int32
     let family: wf_tag_family_t
     let sizeMeters: Double
@@ -21,11 +20,11 @@ struct WayfinderAnchorPlacement {
             return nil
         }
         self.id = id
-        self.codigo = (dictionary["codigo"] as? String) ?? id
         self.tagId = tagIdNum.int32Value
         let famStr = (dictionary["family"] as? String) ?? "tagStandard41h12"
         self.family = famStr == "tag36h11" ? WF_FAMILY_TAG_36H11 : WF_FAMILY_TAG_STANDARD_41H12
-        self.sizeMeters = (dictionary["size_meters"] as? NSNumber)?.doubleValue ?? 0.14
+        let rawSize = (dictionary["size_meters"] as? NSNumber)?.doubleValue ?? 0.14
+        self.sizeMeters = rawSize > 0 ? rawSize : 0.14
         self.x = xNum.doubleValue
         self.y = yNum.doubleValue
         self.rotationDeg = (dictionary["rotation_deg"] as? NSNumber)?.intValue ?? 0
@@ -56,7 +55,7 @@ enum WayfinderPoseMath {
         let plantaX = anchor.x + localRight * cosA - localOut * sinA
         let plantaY = anchor.y + localRight * sinA + localOut * cosA
 
-        // Direcao de visada da camera (+Z optico no frame da tag corresponde a terceira coluna da R_tag_cam = r[2], r[5], r[8]).
+        // Direcao de visada da camera (+Z optico no frame da tag corresponde a terceira coluna de R_cam_tag).
         let forwardTagX = r.2
         let forwardTagZ = r.8
         let worldDx = forwardTagX * cosA - forwardTagZ * sinA

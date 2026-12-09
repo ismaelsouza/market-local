@@ -27,25 +27,15 @@
 		AAAF63E857E906F585C92114 /* tag36h11.c in Sources */ = {isa = PBXBuildFile; fileRef = AA20F62D2741E480627FF3FA /* tag36h11.c */; };
 		AA66D8A63F5B0F3262CD7CE9 /* tagStandard41h12.c in Sources */ = {isa = PBXBuildFile; fileRef = AA1D2086CFA21C0314E509CD /* tagStandard41h12.c */; };
 		AAAA1B7F335B7F31632E00F8 /* g2d.c in Sources */ = {isa = PBXBuildFile; fileRef = AADBA54A3A0FE8785A054EE2 /* g2d.c */; };
-		AAC6BF0A39EFDC3282427634 /* getopt.c in Sources */ = {isa = PBXBuildFile; fileRef = AAE91EDFE990B72D71B5D525 /* getopt.c */; };
 		AA9C81282C06AEA6ECAA4F0E /* homography.c in Sources */ = {isa = PBXBuildFile; fileRef = AA93A6F25B704EF1B428FFE2 /* homography.c */; };
 		AA4284715945AA4028FF35DC /* image_u8.c in Sources */ = {isa = PBXBuildFile; fileRef = AA8383A8402FC9E48B162AAF /* image_u8.c */; };
 		AAFF75CD1FA10761C5F88324 /* image_u8_parallel.c in Sources */ = {isa = PBXBuildFile; fileRef = AA710F64151D343AF9616BAB /* image_u8_parallel.c */; };
 		AA40EE704CD363D631DE69AB /* image_u8x3.c in Sources */ = {isa = PBXBuildFile; fileRef = AAE628A2FB557389AA26DBBF /* image_u8x3.c */; };
-		AABF4B5E7FAC713F0ABE0C68 /* image_u8x4.c in Sources */ = {isa = PBXBuildFile; fileRef = AA7BDE125526720D8329FBD6 /* image_u8x4.c */; };
 		AA88ACAA01A3C7C78E1675DB /* matd.c in Sources */ = {isa = PBXBuildFile; fileRef = AAA6FB41F3C1DB7AE1B5A8CB /* matd.c */; };
-		AA00D355AD89963E3E9D1E8B /* pam.c in Sources */ = {isa = PBXBuildFile; fileRef = AA13C04E86DD7F9BF87052D9 /* pam.c */; };
-		AA2F822BB25920E8863D7DD1 /* pjpeg-idct.c in Sources */ = {isa = PBXBuildFile; fileRef = AAA92C7D7E0C64B83D1CF974 /* pjpeg-idct.c */; };
-		AA26B05E45837E7EC52F82A9 /* pjpeg.c in Sources */ = {isa = PBXBuildFile; fileRef = AA11358DF5FFAC291108EC9E /* pjpeg.c */; };
 		AA6E60B0E3FF366B8B7CA96B /* pnm.c in Sources */ = {isa = PBXBuildFile; fileRef = AA747C889B1AAC9B6AFF6071 /* pnm.c */; };
-		AAB46DB984A6E39269745CCC /* pthreads_cross.c in Sources */ = {isa = PBXBuildFile; fileRef = AA8F8BDB560D8583CD97C5D3 /* pthreads_cross.c */; };
-		AACE9B8ACCE6C011D19208EE /* string_util.c in Sources */ = {isa = PBXBuildFile; fileRef = AAAC3EEC5E2D6537B3F0B4FF /* string_util.c */; };
 		AA1C9CCE589055A0715C112D /* svd22.c in Sources */ = {isa = PBXBuildFile; fileRef = AAC3DE5876502F74D89C6EEC /* svd22.c */; };
 		AA0249A53DC232ED020BA7DB /* time_util.c in Sources */ = {isa = PBXBuildFile; fileRef = AA88139AA503AD7DCB7DAD9C /* time_util.c */; };
-		AA6C8D1C4B907E35403D2305 /* unionfind.c in Sources */ = {isa = PBXBuildFile; fileRef = AABF460263ECA110AE45C16A /* unionfind.c */; };
 		AADD523F52661655D84040DE /* workerpool.c in Sources */ = {isa = PBXBuildFile; fileRef = AAADC120BFF8E9AD396CA336 /* workerpool.c */; };
-		AA43F456A382FDD44CD212FD /* zarray.c in Sources */ = {isa = PBXBuildFile; fileRef = AA4184F5A6BD8D8D01BB34E3 /* zarray.c */; };
-		AAA9D1D8A2F837BEFBBF98B4 /* zhash.c in Sources */ = {isa = PBXBuildFile; fileRef = AA9D873CE24DC9754EC36991 /* zhash.c */; };
 		AA692C66665D6BE9653786FC /* zmaxheap.c in Sources */ = {isa = PBXBuildFile; fileRef = AAE4240F28E2CD4ED36A613E /* zmaxheap.c */; };
 /* End PBXBuildFile section */
 
@@ -101,25 +91,15 @@
 		AA20F62D2741E480627FF3FA /* tag36h11.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = tag36h11.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/tag36h11.c"; sourceTree = SOURCE_ROOT; };
 		AA1D2086CFA21C0314E509CD /* tagStandard41h12.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = tagStandard41h12.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/tagStandard41h12.c"; sourceTree = SOURCE_ROOT; };
 		AADBA54A3A0FE8785A054EE2 /* g2d.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = g2d.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/g2d.c"; sourceTree = SOURCE_ROOT; };
-		AAE91EDFE990B72D71B5D525 /* getopt.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = getopt.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/getopt.c"; sourceTree = SOURCE_ROOT; };
 		AA93A6F25B704EF1B428FFE2 /* homography.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = homography.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/homography.c"; sourceTree = SOURCE_ROOT; };
 		AA8383A8402FC9E48B162AAF /* image_u8.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = image_u8.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/image_u8.c"; sourceTree = SOURCE_ROOT; };
 		AA710F64151D343AF9616BAB /* image_u8_parallel.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = image_u8_parallel.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/image_u8_parallel.c"; sourceTree = SOURCE_ROOT; };
 		AAE628A2FB557389AA26DBBF /* image_u8x3.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = image_u8x3.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/image_u8x3.c"; sourceTree = SOURCE_ROOT; };
-		AA7BDE125526720D8329FBD6 /* image_u8x4.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = image_u8x4.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/image_u8x4.c"; sourceTree = SOURCE_ROOT; };
 		AAA6FB41F3C1DB7AE1B5A8CB /* matd.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = matd.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/matd.c"; sourceTree = SOURCE_ROOT; };
-		AA13C04E86DD7F9BF87052D9 /* pam.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = pam.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/pam.c"; sourceTree = SOURCE_ROOT; };
-		AAA92C7D7E0C64B83D1CF974 /* pjpeg-idct.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = pjpeg-idct.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/pjpeg-idct.c"; sourceTree = SOURCE_ROOT; };
-		AA11358DF5FFAC291108EC9E /* pjpeg.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = pjpeg.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/pjpeg.c"; sourceTree = SOURCE_ROOT; };
 		AA747C889B1AAC9B6AFF6071 /* pnm.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = pnm.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/pnm.c"; sourceTree = SOURCE_ROOT; };
-		AA8F8BDB560D8583CD97C5D3 /* pthreads_cross.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = pthreads_cross.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/pthreads_cross.c"; sourceTree = SOURCE_ROOT; };
-		AAAC3EEC5E2D6537B3F0B4FF /* string_util.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = string_util.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/string_util.c"; sourceTree = SOURCE_ROOT; };
 		AAC3DE5876502F74D89C6EEC /* svd22.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = svd22.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/svd22.c"; sourceTree = SOURCE_ROOT; };
 		AA88139AA503AD7DCB7DAD9C /* time_util.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = time_util.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/time_util.c"; sourceTree = SOURCE_ROOT; };
-		AABF460263ECA110AE45C16A /* unionfind.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = unionfind.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/unionfind.c"; sourceTree = SOURCE_ROOT; };
 		AAADC120BFF8E9AD396CA336 /* workerpool.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = workerpool.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/workerpool.c"; sourceTree = SOURCE_ROOT; };
-		AA4184F5A6BD8D8D01BB34E3 /* zarray.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = zarray.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/zarray.c"; sourceTree = SOURCE_ROOT; };
-		AA9D873CE24DC9754EC36991 /* zhash.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = zhash.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/zhash.c"; sourceTree = SOURCE_ROOT; };
 		AAE4240F28E2CD4ED36A613E /* zmaxheap.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = zmaxheap.c; path = "../../../packages/wayfinder_apriltag_core/third_party/apriltag/common/zmaxheap.c"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
@@ -213,25 +193,15 @@
 				AA20F62D2741E480627FF3FA /* tag36h11.c */,
 				AA1D2086CFA21C0314E509CD /* tagStandard41h12.c */,
 				AADBA54A3A0FE8785A054EE2 /* g2d.c */,
-				AAE91EDFE990B72D71B5D525 /* getopt.c */,
 				AA93A6F25B704EF1B428FFE2 /* homography.c */,
 				AA8383A8402FC9E48B162AAF /* image_u8.c */,
 				AA710F64151D343AF9616BAB /* image_u8_parallel.c */,
 				AAE628A2FB557389AA26DBBF /* image_u8x3.c */,
-				AA7BDE125526720D8329FBD6 /* image_u8x4.c */,
 				AAA6FB41F3C1DB7AE1B5A8CB /* matd.c */,
-				AA13C04E86DD7F9BF87052D9 /* pam.c */,
-				AAA92C7D7E0C64B83D1CF974 /* pjpeg-idct.c */,
-				AA11358DF5FFAC291108EC9E /* pjpeg.c */,
 				AA747C889B1AAC9B6AFF6071 /* pnm.c */,
-				AA8F8BDB560D8583CD97C5D3 /* pthreads_cross.c */,
-				AAAC3EEC5E2D6537B3F0B4FF /* string_util.c */,
 				AAC3DE5876502F74D89C6EEC /* svd22.c */,
 				AA88139AA503AD7DCB7DAD9C /* time_util.c */,
-				AABF460263ECA110AE45C16A /* unionfind.c */,
 				AAADC120BFF8E9AD396CA336 /* workerpool.c */,
-				AA4184F5A6BD8D8D01BB34E3 /* zarray.c */,
-				AA9D873CE24DC9754EC36991 /* zhash.c */,
 				AAE4240F28E2CD4ED36A613E /* zmaxheap.c */,
 			);
 			name = WayfinderAprilTagCore;
@@ -404,25 +374,15 @@
 				AAAF63E857E906F585C92114 /* tag36h11.c in Sources */,
 				AA66D8A63F5B0F3262CD7CE9 /* tagStandard41h12.c in Sources */,
 				AAAA1B7F335B7F31632E00F8 /* g2d.c in Sources */,
-				AAC6BF0A39EFDC3282427634 /* getopt.c in Sources */,
 				AA9C81282C06AEA6ECAA4F0E /* homography.c in Sources */,
 				AA4284715945AA4028FF35DC /* image_u8.c in Sources */,
 				AAFF75CD1FA10761C5F88324 /* image_u8_parallel.c in Sources */,
 				AA40EE704CD363D631DE69AB /* image_u8x3.c in Sources */,
-				AABF4B5E7FAC713F0ABE0C68 /* image_u8x4.c in Sources */,
 				AA88ACAA01A3C7C78E1675DB /* matd.c in Sources */,
-				AA00D355AD89963E3E9D1E8B /* pam.c in Sources */,
-				AA2F822BB25920E8863D7DD1 /* pjpeg-idct.c in Sources */,
-				AA26B05E45837E7EC52F82A9 /* pjpeg.c in Sources */,
 				AA6E60B0E3FF366B8B7CA96B /* pnm.c in Sources */,
-				AAB46DB984A6E39269745CCC /* pthreads_cross.c in Sources */,
-				AACE9B8ACCE6C011D19208EE /* string_util.c in Sources */,
 				AA1C9CCE589055A0715C112D /* svd22.c in Sources */,
 				AA0249A53DC232ED020BA7DB /* time_util.c in Sources */,
-				AA6C8D1C4B907E35403D2305 /* unionfind.c in Sources */,
 				AADD523F52661655D84040DE /* workerpool.c in Sources */,
-				AA43F456A382FDD44CD212FD /* zarray.c in Sources */,
-				AAA9D1D8A2F837BEFBBF98B4 /* zhash.c in Sources */,
 				AA692C66665D6BE9653786FC /* zmaxheap.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -528,7 +488,6 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/include",
 					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/third_party/apriltag",
-					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/third_party/apriltag/common",
 				);
 				OTHER_CFLAGS = (
 					"$(inherited)",
@@ -717,7 +676,6 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/include",
 					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/third_party/apriltag",
-					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/third_party/apriltag/common",
 				);
 				OTHER_CFLAGS = (
 					"$(inherited)",
@@ -749,7 +707,6 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/include",
 					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/third_party/apriltag",
-					"$(PROJECT_DIR)/../../../packages/wayfinder_apriltag_core/third_party/apriltag/common",
 				);
 				OTHER_CFLAGS = (
 					"$(inherited)",

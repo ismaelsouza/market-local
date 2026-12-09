@@ -44,14 +44,12 @@ class RouteProjection {
   const RouteProjection({
     required this.projectedPoint,
     required this.segmentIndex,
-    required this.traveledMeters,
     required this.remainingMeters,
     required this.perpendicularDistanceMeters,
   });
 
   final MetricPoint projectedPoint;
   final int segmentIndex;
-  final double traveledMeters;
   final double remainingMeters;
   final double perpendicularDistanceMeters;
 }
@@ -78,7 +76,6 @@ class NavigationRoute {
       return RouteProjection(
         projectedPoint: pose,
         segmentIndex: 0,
-        traveledMeters: 0,
         remainingMeters: 0,
         perpendicularDistanceMeters: double.infinity,
       );
@@ -88,7 +85,6 @@ class NavigationRoute {
       return RouteProjection(
         projectedPoint: waypoints.first,
         segmentIndex: 0,
-        traveledMeters: 0,
         remainingMeters: 0,
         perpendicularDistanceMeters: d,
       );
@@ -119,13 +115,10 @@ class NavigationRoute {
     return RouteProjection(
       projectedPoint: bestPoint,
       segmentIndex: bestSeg,
-      traveledMeters: bestTraveled,
       remainingMeters: remaining,
       perpendicularDistanceMeters: bestDist,
     );
   }
-
-  double distanceTo(MetricPoint pose) => project(pose).perpendicularDistanceMeters;
 
   /// Retorna mira look-ahead a `~lookAheadMeters` na polilinha ou o proximo vertice de curva.
   MetricPoint lookAheadTarget(
@@ -198,7 +191,6 @@ class NavigationRoute {
 class WalkableGraph {
   const WalkableGraph({
     required this.boundaryRects,
-    required this.obstacleRects,
     required this.inflatedObstacles,
     required this.nodes,
     required this.adjacency,
@@ -208,7 +200,6 @@ class WalkableGraph {
   });
 
   final List<MetricRect> boundaryRects;
-  final List<MetricRect> obstacleRects;
   final List<MetricRect> inflatedObstacles;
   final List<WalkableNode> nodes;
   final List<List<int>> adjacency;
@@ -307,7 +298,6 @@ class PlantaRouter {
     if (boundaryRects.isEmpty) {
       return WalkableGraph(
         boundaryRects: boundaryRects,
-        obstacleRects: obstacleRects,
         inflatedObstacles: inflatedObstacles,
         nodes: const [],
         adjacency: const [],
@@ -391,11 +381,8 @@ class PlantaRouter {
       }
     }
 
-    // Remove componentes isolados desconectados caso haja nichos inacessiveis?
-    // Mantemos todos os nos e fazemos projecao ortogonal por bloco abaixo.
     final tempGraph = WalkableGraph(
       boundaryRects: boundaryRects,
-      obstacleRects: obstacleRects,
       inflatedObstacles: inflatedObstacles,
       nodes: nodes,
       adjacency: adjacency,
@@ -436,7 +423,6 @@ class PlantaRouter {
 
     return WalkableGraph(
       boundaryRects: boundaryRects,
-      obstacleRects: obstacleRects,
       inflatedObstacles: inflatedObstacles,
       nodes: nodes,
       adjacency: adjacency,

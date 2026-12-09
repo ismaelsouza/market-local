@@ -3,7 +3,7 @@ import type { AuthenticatedPrincipal } from "../domain/roles.js";
 import { err, ok, type Result } from "../types/result.js";
 import { verifyAccessToken } from "./tokens.js";
 
-export type AuthFailure = {
+type AuthFailure = {
   statusCode: 401;
   message: string;
 };

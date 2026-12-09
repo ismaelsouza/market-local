@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:planta_core/planta_core.dart';
-import 'package:wayfinder_app/admin/admin_api_client.dart';
 import 'package:wayfinder_app/admin/admin_models.dart';
 import 'package:wayfinder_app/admin/admin_panel_screen.dart';
 import 'package:wayfinder_app/admin/admin_session_controller.dart';
@@ -12,6 +11,9 @@ import 'package:wayfinder_app/design_system/wayfinder_theme.dart';
 import 'package:wayfinder_app/planta_editor/file_downloader.dart';
 import 'package:wayfinder_app/planta_editor/planta_api_client.dart';
 import 'package:wayfinder_app/planta_editor/reference_file_picker.dart';
+import 'package:wayfinder_app/shared/api_http_client.dart';
+
+import 'support/fake_admin_api_client.dart';
 
 // PNG 1x1 transparente valido para testar decodificacao ui.Image em testes headless.
 final Uint8List _valid1x1Png = Uint8List.fromList([
@@ -25,77 +27,6 @@ final Uint8List _valid1x1Png = Uint8List.fromList([
   0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
   0x42, 0x60, 0x82,
 ]);
-
-class _BoundaryAdminStub implements AdminApiClient {
-  _BoundaryAdminStub(this.session, this.lojas);
-
-  final AuthSession session;
-  final List<LojaSummary> lojas;
-
-  @override
-  Future<AuthSession> login({required String email, required String password}) async =>
-      session;
-
-  @override
-  Future<AuthSession> refresh({required String refreshToken}) async => session;
-
-  @override
-  Future<void> logout({required String refreshToken}) async {}
-
-  @override
-  Future<List<RedeSummary>> listRedes({required String accessToken}) async => const [];
-
-  @override
-  Future<RedeSummary> createRede({
-    required String accessToken,
-    required String nome,
-    required String slug,
-  }) =>
-      throw UnimplementedError();
-
-  @override
-  Future<AdminAccount> createRedeAdmin({
-    required String accessToken,
-    required String redeId,
-    required String email,
-    required String password,
-  }) =>
-      throw UnimplementedError();
-
-  @override
-  Future<List<LojaSummary>> listLojas({required String accessToken}) async => lojas;
-
-  @override
-  Future<LojaSummary> createLoja({
-    required String accessToken,
-    required String codigo,
-    required String nome,
-    double? latitude,
-    double? longitude,
-  }) =>
-      throw UnimplementedError();
-
-  @override
-  Future<List<AdminAccount>> listOperadores({required String accessToken}) async =>
-      const [];
-
-  @override
-  Future<AdminAccount> createOperador({
-    required String accessToken,
-    required String email,
-    required String password,
-    required List<String> lojaIds,
-  }) =>
-      throw UnimplementedError();
-
-  @override
-  Future<AdminAccount> reassignOperadorLojas({
-    required String accessToken,
-    required String accountId,
-    required List<String> lojaIds,
-  }) =>
-      throw UnimplementedError();
-}
 
 class _BoundaryPlantaStub implements PlantaApiClient {
   _BoundaryPlantaStub({
@@ -134,7 +65,7 @@ class _BoundaryPlantaStub implements PlantaApiClient {
   }
 
   @override
-  Future<PlantaDraftSaveResult> saveDraft({
+  Future<PlantaMutationResult> saveDraft({
     required String accessToken,
     required String lojaId,
     required PlantaDocument rascunho,
@@ -159,7 +90,7 @@ class _BoundaryPlantaStub implements PlantaApiClient {
         impacted += impactCountByPosicao[removedId] ?? 0;
       }
       if (impacted > 0) {
-        throw PlantaApiException(
+        throw ApiException(
           409,
           '$impacted Produto(s) perderao localizacao.',
           code: 'POSICAO_REMOVAL_CONFIRMATION_REQUIRED',
@@ -192,7 +123,7 @@ class _BoundaryPlantaStub implements PlantaApiClient {
       referenciaFundo: referenciaFundo ?? initialPlanta?.referenciaFundo,
     );
     initialPlanta = saved;
-    return PlantaDraftSaveResult(
+    return PlantaMutationResult(
       planta: saved,
       retiredAnchorCodes: List.of(retiredAnchorCodes),
     );
@@ -233,12 +164,12 @@ class _BoundaryPlantaStub implements PlantaApiClient {
   }
 
   @override
-  Future<DownloadedReferenceFile?> downloadReferenceBackground({
+  Future<DownloadedFile?> downloadReferenceBackground({
     required String accessToken,
     required String lojaId,
   }) async {
     if (uploadedBytes == null) return null;
-    return DownloadedReferenceFile(
+    return DownloadedFile(
       bytes: uploadedBytes!,
       contentType: uploadedContentType ?? 'image/png',
     );
@@ -253,7 +184,7 @@ class _BoundaryPlantaStub implements PlantaApiClient {
     final current = initialPlanta!;
     final report = PlantaValidator.validate(current.rascunho);
     if (!report.canPublish) {
-      throw const PlantaApiException(422, 'Bloqueios topologicos na Planta');
+      throw const ApiException(422, 'Bloqueios topologicos na Planta');
     }
     final nextVersao = current.versaoPlanta + 1;
     final published = PlantaRecord(
@@ -320,7 +251,7 @@ class _BoundaryPlantaStub implements PlantaApiClient {
   }
 
   @override
-  Future<AnchorDeactivateResult> deactivateAnchor({
+  Future<PlantaMutationResult> deactivateAnchor({
     required String accessToken,
     required String lojaId,
     required String anchorId,
@@ -351,32 +282,32 @@ class _BoundaryPlantaStub implements PlantaApiClient {
       referenciaFundo: current.referenciaFundo,
     );
     initialPlanta = updated;
-    return AnchorDeactivateResult(
+    return PlantaMutationResult(
       planta: updated,
       retiredAnchorCodes: List.of(retiredAnchorCodes),
     );
   }
 
   @override
-  Future<DownloadedReferenceFile> downloadAnchorsPdf({
+  Future<DownloadedFile> downloadAnchorsPdf({
     required String accessToken,
     required String lojaId,
     List<String>? anchorIds,
   }) async {
     anchorsPdfCalls++;
-    return DownloadedReferenceFile(
+    return DownloadedFile(
       bytes: Uint8List.fromList('%PDF-1.3\nancoras'.codeUnits),
       contentType: 'application/pdf',
     );
   }
 
   @override
-  Future<DownloadedReferenceFile> downloadEntryPosterPdf({
+  Future<DownloadedFile> downloadEntryPosterPdf({
     required String accessToken,
     required String lojaId,
   }) async {
     entryPosterPdfCalls++;
-    return DownloadedReferenceFile(
+    return DownloadedFile(
       bytes: Uint8List.fromList('%PDF-1.3\ncartaz'.codeUnits),
       contentType: 'application/pdf',
     );
@@ -414,7 +345,7 @@ void main() {
   }) async {
     configureTabletViewport(tester);
     final controller = AdminSessionController(
-      apiClient: _BoundaryAdminStub(operadorSession, lojas),
+      apiClient: FakeAdminApiClient(operadorSession, lojas),
     );
     await tester.pumpWidget(
       MaterialApp(

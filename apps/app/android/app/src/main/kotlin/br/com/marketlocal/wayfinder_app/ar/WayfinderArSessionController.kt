@@ -1,13 +1,5 @@
 package br.com.marketlocal.wayfinder_app.ar
 
-fun interface SpatialEventEmitter {
-    fun emit(payload: Map<String, Any>)
-}
-
-fun interface WayfinderLookAheadObserver {
-    fun onLookAheadUpdated(transform: ArrowWorldTransform?)
-}
-
 /**
  * Controlador puro de sessao ARCore: coordena throttling (8 Hz pre-calibracao),
  * decodificacao de eventos SpatialTracker, e degradacao VIO >= 3 s sem dependencia de Views.
@@ -17,8 +9,8 @@ class WayfinderArSessionController(
 ) {
     private val lock = Any()
 
-    private var eventEmitter: SpatialEventEmitter? = null
-    private var lookAheadObserver: WayfinderLookAheadObserver? = null
+    private var eventEmitter: ((Map<String, Any>) -> Unit)? = null
+    private var lookAheadObserver: ((ArrowWorldTransform?) -> Unit)? = null
 
     private var anchorsByKey: Map<String, WayfinderAnchorPlacement> = emptyMap()
     private var sessionEpoch: Long = 0L
@@ -35,13 +27,13 @@ class WayfinderArSessionController(
     private var lookAheadPlanta: Pair<Double, Double>? = null
     private var latestCamera: ArCameraSnapshot? = null
 
-    fun setEventEmitter(emitter: SpatialEventEmitter?) {
+    fun setEventEmitter(emitter: ((Map<String, Any>) -> Unit)?) {
         synchronized(lock) {
             eventEmitter = emitter
         }
     }
 
-    fun setLookAheadObserver(observer: WayfinderLookAheadObserver?) {
+    fun setLookAheadObserver(observer: ((ArrowWorldTransform?) -> Unit)?) {
         synchronized(lock) {
             lookAheadObserver = observer
         }
@@ -62,7 +54,7 @@ class WayfinderArSessionController(
     fun setLookAheadTarget(x: Double, y: Double) {
         val offset: CalibrationOffset?
         val camera: ArCameraSnapshot?
-        val observer: WayfinderLookAheadObserver?
+        val observer: ((ArrowWorldTransform?) -> Unit)?
         synchronized(lock) {
             lookAheadPlanta = Pair(x, y)
             offset = calibrationOffset
@@ -70,8 +62,7 @@ class WayfinderArSessionController(
             observer = lookAheadObserver
         }
         if (offset != null && camera != null) {
-            val arPt = WayfinderPoseMath.arWorldPointFromPlanta(x, y, offset)
-            observer?.onLookAheadUpdated(WayfinderPoseMath.computeArrowTransform(camera, arPt))
+            notifyLookAhead(observer, offset, camera, Pair(x, y))
         }
     }
 
@@ -79,17 +70,7 @@ class WayfinderArSessionController(
 
     fun start() {
         synchronized(lock) {
-            sessionEpoch++
-            isRunning = true
-            isCalibrated = false
-            inFlightSlotEpoch = null
-            calibrationOffset = null
-            lastDetectionTimestampNs = 0L
-            lastPoseEmitTimestampNs = 0L
-            vioDegradedStartNs = null
-            lastVioQuality = null
-            lastVioEmitNs = 0L
-            latestCamera = null
+            resetStateLocked(running = true, resetCalibrated = true)
         }
         backend.resetConsistency()
     }
@@ -98,25 +79,17 @@ class WayfinderArSessionController(
      * Chamado quando a PlatformView (ou sessao headless apos detach) assume novo sistema ARWorld.
      */
     fun onPlatformViewReattached() {
-        val observer: WayfinderLookAheadObserver?
+        val observer: ((ArrowWorldTransform?) -> Unit)?
         synchronized(lock) {
-            sessionEpoch++
-            inFlightSlotEpoch = null
-            calibrationOffset = null
-            lastDetectionTimestampNs = 0L
-            lastPoseEmitTimestampNs = 0L
-            vioDegradedStartNs = null
-            lastVioQuality = null
-            lastVioEmitNs = 0L
-            latestCamera = null
+            resetStateLocked(running = isRunning, resetCalibrated = false)
             observer = lookAheadObserver
         }
-        observer?.onLookAheadUpdated(null)
+        observer?.invoke(null)
         backend.resetConsistency()
     }
 
     fun stop() {
-        val observer: WayfinderLookAheadObserver?
+        val observer: ((ArrowWorldTransform?) -> Unit)?
         synchronized(lock) {
             sessionEpoch++
             isRunning = false
@@ -126,7 +99,7 @@ class WayfinderArSessionController(
             lastVioEmitNs = 0L
             observer = lookAheadObserver
         }
-        observer?.onLookAheadUpdated(null)
+        observer?.invoke(null)
     }
 
     fun releaseDetectionSlot(expectedEpoch: Long? = null) {
@@ -166,7 +139,7 @@ class WayfinderArSessionController(
         val target: Pair<Double, Double>?
         val shouldEmitPose: Boolean
         val dtSeconds: Double
-        val observer: WayfinderLookAheadObserver?
+        val observer: ((ArrowWorldTransform?) -> Unit)?
         val trackingOk = trackingState == ArTrackingState.TRACKING
 
         synchronized(lock) {
@@ -196,7 +169,7 @@ class WayfinderArSessionController(
         evaluateTrackingState(trackingState, timestampNs)
 
         if (!trackingOk) {
-            observer?.onLookAheadUpdated(null)
+            observer?.invoke(null)
             return
         }
 
@@ -213,14 +186,7 @@ class WayfinderArSessionController(
                     ),
                 )
             }
-            if (target != null) {
-                val arPt = WayfinderPoseMath.arWorldPointFromPlanta(target.first, target.second, offset)
-                observer?.onLookAheadUpdated(
-                    WayfinderPoseMath.computeArrowTransform(cameraSnapshot, arPt),
-                )
-            } else {
-                observer?.onLookAheadUpdated(null)
-            }
+            notifyLookAhead(observer, offset, cameraSnapshot, target)
         }
     }
 
@@ -242,21 +208,13 @@ class WayfinderArSessionController(
         )
     }
 
-    fun processImageOnWorker(
-        imageSource: CameraImageSource,
-        intrinsics: CameraIntrinsicsData,
-        rotationDegrees: Int,
+    fun processLuminanceOnWorker(
+        frame: ExtractedLuminanceFrame,
         cameraSnapshot: ArCameraSnapshot,
         expectedEpoch: Long? = null,
     ) {
         val capturedEpoch = expectedEpoch ?: synchronized(lock) { sessionEpoch }
         try {
-            val frame = LuminanceExtractor.extractAndClose(
-                source = imageSource,
-                intrinsics = intrinsics,
-                rotationDegrees = rotationDegrees,
-            ) ?: return
-
             val currentAnchors: Map<String, WayfinderAnchorPlacement>
             val staleBeforeDetect: Boolean
             synchronized(lock) {
@@ -279,7 +237,7 @@ class WayfinderArSessionController(
                     val newOffset = WayfinderPoseMath.calibrateOffset(plantaPose, cameraSnapshot)
 
                     val target: Pair<Double, Double>?
-                    val observer: WayfinderLookAheadObserver?
+                    val observer: ((ArrowWorldTransform?) -> Unit)?
                     synchronized(lock) {
                         if (!isRunning || sessionEpoch != capturedEpoch) {
                             return
@@ -301,10 +259,7 @@ class WayfinderArSessionController(
                         ),
                     )
                     if (target != null) {
-                        val arPt = WayfinderPoseMath.arWorldPointFromPlanta(target.first, target.second, newOffset)
-                        observer?.onLookAheadUpdated(
-                            WayfinderPoseMath.computeArrowTransform(cameraSnapshot, arPt),
-                        )
+                        notifyLookAhead(observer, newOffset, cameraSnapshot, target)
                     }
                     return
                 }
@@ -314,60 +269,72 @@ class WayfinderArSessionController(
         }
     }
 
+    private fun resetStateLocked(running: Boolean, resetCalibrated: Boolean) {
+        sessionEpoch++
+        isRunning = running
+        if (resetCalibrated) {
+            isCalibrated = false
+        }
+        inFlightSlotEpoch = null
+        calibrationOffset = null
+        lastDetectionTimestampNs = 0L
+        lastPoseEmitTimestampNs = 0L
+        vioDegradedStartNs = null
+        lastVioQuality = null
+        lastVioEmitNs = 0L
+        latestCamera = null
+    }
+
+    private fun notifyLookAhead(
+        observer: ((ArrowWorldTransform?) -> Unit)?,
+        offset: CalibrationOffset,
+        camera: ArCameraSnapshot,
+        target: Pair<Double, Double>?,
+    ) {
+        if (observer == null) return
+        if (target == null) {
+            observer(null)
+            return
+        }
+        val arPt = WayfinderPoseMath.arWorldPointFromPlanta(target.first, target.second, offset)
+        observer(WayfinderPoseMath.computeArrowTransform(camera, arPt))
+    }
+
     private fun evaluateTrackingState(state: ArTrackingState, timestampNs: Long) {
         val payload: Map<String, Any>? = synchronized(lock) {
-            when (state) {
-                ArTrackingState.TRACKING -> {
-                    val wasDegraded = vioDegradedStartNs != null || (lastVioQuality != null && lastVioQuality != "good")
-                    vioDegradedStartNs = null
-                    if (wasDegraded) {
-                        lastVioQuality = "good"
-                        lastVioEmitNs = timestampNs
-                        mapOf(
-                            "type" to "vio",
-                            "quality" to "good",
-                            "degraded_seconds" to 0.0,
-                        )
-                    } else {
-                        null
-                    }
+            if (state == ArTrackingState.TRACKING) {
+                val wasDegraded =
+                    vioDegradedStartNs != null || (lastVioQuality != null && lastVioQuality != "good")
+                vioDegradedStartNs = null
+                if (wasDegraded) {
+                    lastVioQuality = "good"
+                    lastVioEmitNs = timestampNs
+                    mapOf(
+                        "type" to "vio",
+                        "quality" to "good",
+                        "degraded_seconds" to 0.0,
+                    )
+                } else {
+                    null
                 }
-
-                ArTrackingState.PAUSED -> {
-                    val start = vioDegradedStartNs ?: timestampNs.also { vioDegradedStartNs = it }
-                    val elapsedSec = maxOf(0.0, (timestampNs - start) / 1_000_000_000.0)
-                    val quality = if (elapsedSec >= VIO_LOSS_THRESHOLD_SECONDS) "lost" else "degraded"
-                    val changed = lastVioQuality != quality
-                    val throttledDue = lastVioEmitNs == 0L || timestampNs - lastVioEmitNs >= VIO_EMIT_INTERVAL_NS
-                    if (changed || throttledDue) {
-                        lastVioQuality = quality
-                        lastVioEmitNs = timestampNs
-                        mapOf(
-                            "type" to "vio",
-                            "quality" to quality,
-                            "degraded_seconds" to elapsedSec,
-                        )
-                    } else {
-                        null
-                    }
-                }
-
-                ArTrackingState.STOPPED -> {
-                    val start = vioDegradedStartNs ?: timestampNs.also { vioDegradedStartNs = it }
-                    val elapsedSec = maxOf(VIO_LOSS_THRESHOLD_SECONDS, (timestampNs - start) / 1_000_000_000.0)
-                    val changed = lastVioQuality != "lost"
-                    val throttledDue = lastVioEmitNs == 0L || timestampNs - lastVioEmitNs >= VIO_EMIT_INTERVAL_NS
-                    if (changed || throttledDue) {
-                        lastVioQuality = "lost"
-                        lastVioEmitNs = timestampNs
-                        mapOf(
-                            "type" to "vio",
-                            "quality" to "lost",
-                            "degraded_seconds" to elapsedSec,
-                        )
-                    } else {
-                        null
-                    }
+            } else {
+                val start = vioDegradedStartNs ?: timestampNs.also { vioDegradedStartNs = it }
+                val rawElapsed = maxOf(0.0, (timestampNs - start) / 1_000_000_000.0)
+                val isStopped = state == ArTrackingState.STOPPED
+                val elapsedSec = if (isStopped) maxOf(VIO_LOSS_THRESHOLD_SECONDS, rawElapsed) else rawElapsed
+                val quality = if (isStopped || elapsedSec >= VIO_LOSS_THRESHOLD_SECONDS) "lost" else "degraded"
+                val changed = lastVioQuality != quality
+                val throttledDue = lastVioEmitNs == 0L || timestampNs - lastVioEmitNs >= VIO_EMIT_INTERVAL_NS
+                if (changed || throttledDue) {
+                    lastVioQuality = quality
+                    lastVioEmitNs = timestampNs
+                    mapOf(
+                        "type" to "vio",
+                        "quality" to quality,
+                        "degraded_seconds" to elapsedSec,
+                    )
+                } else {
+                    null
                 }
             }
         }
@@ -377,11 +344,11 @@ class WayfinderArSessionController(
     }
 
     private fun emit(payload: Map<String, Any>) {
-        val emitter: SpatialEventEmitter?
+        val emitter: ((Map<String, Any>) -> Unit)?
         synchronized(lock) {
             emitter = eventEmitter
         }
-        emitter?.emit(payload)
+        emitter?.invoke(payload)
     }
 
     companion object {

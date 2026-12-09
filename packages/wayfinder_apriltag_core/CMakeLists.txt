@@ -4,8 +4,18 @@ project(wayfinder_apriltag_core C)
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-file(GLOB APRILTAG_COMMON_SRCS
-  "${CMAKE_CURRENT_SOURCE_DIR}/third_party/apriltag/common/*.c"
+set(APRILTAG_COMMON_SRCS
+  third_party/apriltag/common/g2d.c
+  third_party/apriltag/common/homography.c
+  third_party/apriltag/common/image_u8.c
+  third_party/apriltag/common/image_u8_parallel.c
+  third_party/apriltag/common/image_u8x3.c
+  third_party/apriltag/common/matd.c
+  third_party/apriltag/common/pnm.c
+  third_party/apriltag/common/svd22.c
+  third_party/apriltag/common/time_util.c
+  third_party/apriltag/common/workerpool.c
+  third_party/apriltag/common/zmaxheap.c
 )
 
 add_library(wayfinder_apriltag_core STATIC

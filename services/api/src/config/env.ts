@@ -3,12 +3,12 @@ import type { JwtConfig } from "../auth/tokens.js";
 import type { ObjectStorageConfig } from "../infra/object-storage.js";
 import { err, ok, type Result } from "../types/result.js";
 
-export type BootstrapAdminConfig = {
+type BootstrapAdminConfig = {
   email: string;
   password: string;
 };
 
-export type ApiConfig = {
+type ApiConfig = {
   host: string;
   port: number;
   corsOrigin: string;

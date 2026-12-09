@@ -52,6 +52,19 @@ class PlatformSpatialTracker implements SpatialTracker {
     );
   }
 
+  Future<void> _invokeIgnorePlatformErrors(
+    String method, [
+    Object? arguments,
+  ]) async {
+    try {
+      await _methodChannel.invokeMethod<void>(method, arguments);
+    } on PlatformException {
+      // Degrada sem interromper a navegacao 2D.
+    } on MissingPluginException {
+      // Ignora em plataformas sem host nativo AR.
+    }
+  }
+
   Future<void> configureAnchors(List<AnchorBlock> anchors) async {
     if (!isArSupported || _disposed) return;
     final serialized = [
@@ -70,30 +83,18 @@ class PlatformSpatialTracker implements SpatialTracker {
             'rotation_deg': a.rotation,
           },
     ];
-    try {
-      await _methodChannel.invokeMethod<void>(
-        'configureAnchors',
-        {'anchors': serialized},
-      );
-    } on PlatformException {
-      // Ignora erro caso sessao ainda nao esteja ativa.
-    } on MissingPluginException {
-      // Ignora fora do host nativo AR.
-    }
+    await _invokeIgnorePlatformErrors(
+      'configureAnchors',
+      {'anchors': serialized},
+    );
   }
 
   Future<void> setLookAheadTarget(MetricPoint target) async {
     if (!isArSupported || _disposed) return;
-    try {
-      await _methodChannel.invokeMethod<void>(
-        'setLookAheadTarget',
-        {'x': target.x, 'y': target.y},
-      );
-    } on PlatformException {
-      // Sem impacto na navegacao 2D.
-    } on MissingPluginException {
-      // Ignora fora do host nativo AR.
-    }
+    await _invokeIgnorePlatformErrors(
+      'setLookAheadTarget',
+      {'x': target.x, 'y': target.y},
+    );
   }
 
   @override
@@ -103,13 +104,7 @@ class PlatformSpatialTracker implements SpatialTracker {
       _onNativeEvent,
       onError: (_) {},
     );
-    try {
-      await _methodChannel.invokeMethod<void>('start');
-    } on PlatformException {
-      // Degradado limpo.
-    } on MissingPluginException {
-      // Ignora fora do host nativo AR.
-    }
+    await _invokeIgnorePlatformErrors('start');
   }
 
   @override
@@ -118,13 +113,7 @@ class PlatformSpatialTracker implements SpatialTracker {
     await _nativeSub?.cancel();
     _nativeSub = null;
     if (!isArSupported) return;
-    try {
-      await _methodChannel.invokeMethod<void>('stop');
-    } on PlatformException {
-      // Ignora em teardown.
-    } on MissingPluginException {
-      // Ignora fora do host nativo AR.
-    }
+    await _invokeIgnorePlatformErrors('stop');
   }
 
   @override

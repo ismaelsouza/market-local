@@ -40,16 +40,6 @@ class ValidationIssue {
   final List<String> blockIds;
   final MetricPoint? focusPoint;
   final double? measuredMeters;
-
-  Map<String, dynamic> toJson() => {
-        'severity': severity.name,
-        'code': code.name,
-        'message': message,
-        'block_ids': blockIds,
-        if (focusPoint != null)
-          'focus_point': {'x': focusPoint!.x, 'y': focusPoint!.y},
-        if (measuredMeters != null) 'measured_meters': measuredMeters,
-      };
 }
 
 class ValidationReport {
@@ -62,12 +52,6 @@ class ValidationReport {
   final List<ValidationIssue> warnings;
 
   bool get canPublish => errors.isEmpty;
-
-  Map<String, dynamic> toJson() => {
-        'can_publish': canPublish,
-        'errors': errors.map((e) => e.toJson()).toList(),
-        'warnings': warnings.map((w) => w.toJson()).toList(),
-      };
 }
 
 class _ObstacleBox {

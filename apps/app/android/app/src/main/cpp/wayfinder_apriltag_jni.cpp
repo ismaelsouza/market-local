@@ -1,7 +1,6 @@
 #include <jni.h>
 #include <algorithm>
 #include <cstdint>
-#include <vector>
 
 extern "C" {
 #include "wayfinder_apriltag.h"
@@ -9,7 +8,7 @@ extern "C" {
 
 namespace {
 
-constexpr int kResultStride = 17;
+constexpr int kResultStride = 15;
 constexpr int kMaxAllowedResults = 16;
 
 wf_tag_family_t family_from_code(jint code) {
@@ -92,13 +91,12 @@ Java_br_com_marketlocal_wayfinder_1app_ar_WayfinderAprilTagBridge_nativeDetectYP
   const int clamped_max =
       std::max(1, std::min(static_cast<int>(max_results), kMaxAllowedResults));
 
-  jboolean is_copy = JNI_FALSE;
-  jbyte *bytes = env->GetByteArrayElements(y_plane, &is_copy);
+  jbyte *bytes = env->GetByteArrayElements(y_plane, nullptr);
   if (bytes == nullptr) {
     return env->NewDoubleArray(0);
   }
 
-  std::vector<wf_tag_pose_result_t> results(static_cast<size_t>(clamped_max));
+  wf_tag_pose_result_t results[kMaxAllowedResults];
   const wf_camera_intrinsics_t intrinsics{
       static_cast<double>(fx),
       static_cast<double>(fy),
@@ -114,7 +112,7 @@ Java_br_com_marketlocal_wayfinder_1app_ar_WayfinderAprilTagBridge_nativeDetectYP
       static_cast<int>(stride),
       static_cast<double>(tag_size_meters),
       intrinsics,
-      results.data(),
+      results,
       clamped_max);
 
   env->ReleaseByteArrayElements(y_plane, bytes, JNI_ABORT);
@@ -124,10 +122,10 @@ Java_br_com_marketlocal_wayfinder_1app_ar_WayfinderAprilTagBridge_nativeDetectYP
   }
 
   const int out_count = std::min(count, clamped_max);
-  std::vector<jdouble> packed(static_cast<size_t>(out_count * kResultStride));
+  jdouble packed[kMaxAllowedResults * kResultStride];
   for (int i = 0; i < out_count; ++i) {
-    const wf_tag_pose_result_t &r = results[static_cast<size_t>(i)];
-    const size_t base = static_cast<size_t>(i * kResultStride);
+    const wf_tag_pose_result_t &r = results[i];
+    const int base = i * kResultStride;
     packed[base + 0] = static_cast<jdouble>(r.tag_id);
     packed[base + 1] = static_cast<jdouble>(r.status);
     packed[base + 2] = static_cast<jdouble>(r.consistent_frames);
@@ -135,21 +133,15 @@ Java_br_com_marketlocal_wayfinder_1app_ar_WayfinderAprilTagBridge_nativeDetectYP
     packed[base + 4] = static_cast<jdouble>(r.t_cam_tag[1]);
     packed[base + 5] = static_cast<jdouble>(r.t_cam_tag[2]);
     for (int k = 0; k < 9; ++k) {
-      packed[base + 6 + static_cast<size_t>(k)] =
-          static_cast<jdouble>(r.r_cam_tag[k]);
+      packed[base + 6 + k] = static_cast<jdouble>(r.r_cam_tag[k]);
     }
-    packed[base + 15] = static_cast<jdouble>(r.pose_error);
-    packed[base + 16] = static_cast<jdouble>(r.oblique_angle_deg);
   }
 
-  jdoubleArray out = env->NewDoubleArray(out_count * kResultStride);
+  const jsize total_len = static_cast<jsize>(out_count * kResultStride);
+  jdoubleArray out = env->NewDoubleArray(total_len);
   if (out == nullptr) {
     return nullptr;
   }
-  env->SetDoubleArrayRegion(
-      out,
-      0,
-      static_cast<jsize>(packed.size()),
-      packed.data());
+  env->SetDoubleArrayRegion(out, 0, total_len, packed);
   return out;
 }

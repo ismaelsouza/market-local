@@ -1,14 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:planta_core/planta_core.dart'
-    show
-        AnchorBlock,
-        FixtureBlock,
-        GeneratedPosicao,
-        GondolaRunBlock,
-        OpeningBlock,
-        PlantaBlock,
-        SectionBlock,
-        WalkableBoundaryBlock;
+import 'package:planta_core/planta_core.dart' show GeneratedPosicao, PlantaBlock;
 
 import '../admin/admin_models.dart';
 import '../admin/admin_session_controller.dart';
@@ -272,15 +263,6 @@ class _ModoCampoScreenState extends State<ModoCampoScreen> {
   }
 
   Widget _buildBlockStepPanel(PlantaBlock block) {
-    final (double x, double y) = switch (block) {
-      final WalkableBoundaryBlock b => (b.x, b.y),
-      final OpeningBlock b => (b.x, b.y),
-      final GondolaRunBlock b => (b.x, b.y),
-      final FixtureBlock b => (b.x, b.y),
-      final SectionBlock b => (b.x, b.y),
-      final AnchorBlock b => (b.x, b.y),
-    };
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -288,7 +270,7 @@ class _ModoCampoScreenState extends State<ModoCampoScreen> {
           children: [
             Expanded(
               child: Text(
-                'Bloco ${block.id} · X=${x.toStringAsFixed(2)}m, Y=${y.toStringAsFixed(2)}m',
+                'Bloco ${block.id} · X=${block.x.toStringAsFixed(2)}m, Y=${block.y.toStringAsFixed(2)}m',
                 style: WayfinderTypography.display(fontSize: 14),
               ),
             ),

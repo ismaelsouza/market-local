@@ -1,10 +1,15 @@
 import type { FastifyInstance } from "fastify";
 import * as v from "valibot";
 import type { DemandasService } from "../domain/demandas-service.js";
-import type { AuthHandler, TraceContextUpdater } from "./auth-routes.js";
-
-const UuidSchema = v.pipe(v.string(), v.uuid());
-const NonEmptyTextSchema = v.pipe(v.string(), v.trim(), v.minLength(1));
+import {
+  NonEmptyTextSchema,
+  parseUuidOrReply,
+  sendHttpError,
+  sendHttpResult,
+  setTraceContext,
+  UuidSchema,
+} from "../http/route-helpers.js";
+import type { AuthHandler } from "./auth-routes.js";
 
 const OutboxEventSchema = v.object({
   idempotency_key: NonEmptyTextSchema,
@@ -29,15 +34,12 @@ export function registerDemandasRoutes(
   app: FastifyInstance,
   demandasService: DemandasService,
   withAuth: AuthHandler,
-  setTraceContext: TraceContextUpdater,
 ): void {
   app.post<{ Params: { lojaId: string } }>(
     "/stores/:lojaId/events",
     async (request, reply) => {
-      const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
-      if (!lojaIdParsed.success) {
-        return reply.code(400).send({ error: "lojaId invalido" });
-      }
+      const lojaId = parseUuidOrReply(reply, request.params.lojaId);
+      if (!lojaId) return reply;
       const bodyParsed = v.safeParse(IngestBatchBodySchema, request.body);
       if (!bodyParsed.success) {
         return reply
@@ -46,13 +48,11 @@ export function registerDemandasRoutes(
       }
 
       const result = await demandasService.ingestOutboxBatch(
-        lojaIdParsed.output,
+        lojaId,
         bodyParsed.output.events,
       );
       if (!result.success) {
-        return reply
-          .code(result.error.statusCode)
-          .send({ error: result.error.message });
+        return sendHttpError(reply, result.error);
       }
       setTraceContext(request, result.data.rede_id, result.data.loja_id);
       return reply.code(200).send({
@@ -68,21 +68,13 @@ export function registerDemandasRoutes(
     "/lojas/:lojaId/demandas/sem-localizacao",
     (request, reply) =>
       withAuth(request, reply, async (principal) => {
-        const lojaIdParsed = v.safeParse(UuidSchema, request.params.lojaId);
-        if (!lojaIdParsed.success) {
-          return reply.code(400).send({ error: "lojaId invalido" });
-        }
-        setTraceContext(request, principal.rede_id, lojaIdParsed.output);
-        const result = await demandasService.listMaisProcuradosSemLocalizacao(
-          principal,
-          lojaIdParsed.output,
+        const lojaId = parseUuidOrReply(reply, request.params.lojaId);
+        if (!lojaId) return reply;
+        setTraceContext(request, principal.rede_id, lojaId);
+        return sendHttpResult(
+          reply,
+          await demandasService.listMaisProcuradosSemLocalizacao(principal, lojaId),
         );
-        if (!result.success) {
-          return reply
-            .code(result.error.statusCode)
-            .send({ error: result.error.message });
-        }
-        return reply.code(200).send(result.data);
       }),
   );
 }

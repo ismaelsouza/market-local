@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import {
   firstRowOrThrow,
+  isPgUniqueViolation,
   type DatabaseClient,
   type SqlExecutor,
 } from "../infra/database.js";
@@ -14,7 +15,7 @@ import {
   normalizeOptionalText,
   type CsvValidationError,
 } from "./catalogo-shared.js";
-import { parseCsvDocument } from "./csv-parser.js";
+import { parseCsvTable } from "./csv-parser.js";
 import type { AuthenticatedPrincipal } from "./roles.js";
 
 const MAX_FOTO_BYTES = 5 * 1024 * 1024;
@@ -26,14 +27,22 @@ const ALLOWED_FOTO_TYPES = new Set([
   "image/webp",
 ]);
 
-export interface CatalogoDomainError {
-  readonly statusCode: 400 | 403 | 404 | 409 | 413 | 422;
+const PRODUTO_SELECT_COLUMNS = `id, rede_id, codigo_interno, nome, marca, categoria,
+        sinonimos, foto_storage_key, miniatura_storage_key,
+        foto_url, miniatura_url, disponivel, created_at, updated_at`;
+
+const PRODUTO_SELECT_ALIASES = `p.id, p.rede_id, p.codigo_interno, p.nome, p.marca, p.categoria,
+        p.sinonimos, p.foto_storage_key, p.miniatura_storage_key,
+        p.foto_url, p.miniatura_url, p.disponivel, p.created_at, p.updated_at`;
+
+interface CatalogoDomainError {
+  readonly statusCode: 400 | 403 | 404 | 409 | 413 | 422 | 502;
   readonly message: string;
   readonly code?: string;
   readonly errors?: CsvValidationError[];
 }
 
-export interface ProdutoRecord {
+interface ProdutoRecord {
   readonly id: string;
   readonly rede_id: string;
   readonly codigo_interno: string;
@@ -51,7 +60,7 @@ export interface ProdutoRecord {
   readonly updated_at: string;
 }
 
-export interface UpsertProdutoInput {
+interface UpsertProdutoInput {
   readonly codigo_interno: string;
   readonly nome: string;
   readonly marca?: string | null | undefined;
@@ -61,13 +70,13 @@ export interface UpsertProdutoInput {
   readonly disponivel?: boolean | undefined;
 }
 
-export interface UploadFotoInput {
+interface UploadFotoInput {
   readonly file_name: string;
   readonly content_type: string;
   readonly content_base64: string;
 }
 
-export interface CsvPreviewRow {
+interface CsvPreviewRow {
   readonly line: number;
   readonly codigo_interno: string;
   readonly nome: string;
@@ -77,7 +86,7 @@ export interface CsvPreviewRow {
   readonly sinonimos: string[];
 }
 
-export interface CsvPreviewResult {
+interface CsvPreviewResult {
   readonly total_rows: number;
   readonly valid_count: number;
   readonly error_count: number;
@@ -85,19 +94,19 @@ export interface CsvPreviewResult {
   readonly preview_rows: CsvPreviewRow[];
 }
 
-export interface CsvConfirmResult {
+interface CsvConfirmResult {
   readonly imported_count: number;
   readonly created_count: number;
   readonly updated_count: number;
 }
 
-export interface CsvTemplatePayload {
+interface CsvTemplatePayload {
   readonly fileName: string;
   readonly contentType: string;
   readonly content: string;
 }
 
-export interface FotoBytesPayload {
+interface FotoBytesPayload {
   readonly body: Uint8Array;
   readonly contentType: string;
 }
@@ -119,12 +128,12 @@ interface ProdutoSqlRow {
   updated_at: Date;
 }
 
-function isPgUniqueViolation(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-  if ("code" in error) {
-    return error.code === "23505";
-  }
-  return false;
+function duplicateCodigoError(codigoInterno: string): CatalogoDomainError {
+  return {
+    statusCode: 409,
+    code: "DUPLICATE_CODIGO_INTERNO",
+    message: `Ja existe Produto com codigo_interno '${codigoInterno.trim()}' nesta Rede.`,
+  };
 }
 
 function requireCatalogoRedeId(
@@ -213,9 +222,7 @@ export class CatalogoService {
     const rowsResult =
       search.length > 0
         ? await this.database.query<ProdutoSqlRow>(
-            `SELECT p.id, p.rede_id, p.codigo_interno, p.nome, p.marca, p.categoria,
-                    p.sinonimos, p.foto_storage_key, p.miniatura_storage_key,
-                    p.foto_url, p.miniatura_url, p.disponivel, p.created_at, p.updated_at
+            `SELECT ${PRODUTO_SELECT_ALIASES}
                FROM produtos p
               WHERE p.rede_id = $1
                 AND ${buildProdutoSearchCondition(1, 2)}
@@ -223,9 +230,7 @@ export class CatalogoService {
             [redeId, `%${search}%`],
           )
         : await this.database.query<ProdutoSqlRow>(
-            `SELECT p.id, p.rede_id, p.codigo_interno, p.nome, p.marca, p.categoria,
-                    p.sinonimos, p.foto_storage_key, p.miniatura_storage_key,
-                    p.foto_url, p.miniatura_url, p.disponivel, p.created_at, p.updated_at
+            `SELECT ${PRODUTO_SELECT_ALIASES}
                FROM produtos p
               WHERE p.rede_id = $1
               ORDER BY p.nome ASC, p.codigo_interno ASC`,
@@ -285,9 +290,7 @@ export class CatalogoService {
           `INSERT INTO produtos (
              rede_id, codigo_interno, nome, marca, categoria, sinonimos, disponivel
            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-           RETURNING id, rede_id, codigo_interno, nome, marca, categoria,
-                     sinonimos, foto_storage_key, miniatura_storage_key,
-                     foto_url, miniatura_url, disponivel, created_at, updated_at`,
+           RETURNING ${PRODUTO_SELECT_COLUMNS}`,
           [
             redeId,
             input.codigo_interno.trim(),
@@ -305,11 +308,7 @@ export class CatalogoService {
       return ok(created);
     } catch (error: unknown) {
       if (isPgUniqueViolation(error)) {
-        return err({
-          statusCode: 409,
-          code: "DUPLICATE_CODIGO_INTERNO",
-          message: `Ja existe Produto com codigo_interno '${input.codigo_interno.trim()}' nesta Rede.`,
-        });
+        return err(duplicateCodigoError(input.codigo_interno));
       }
       throw error;
     }
@@ -342,9 +341,7 @@ export class CatalogoService {
                   disponivel = COALESCE($8, disponivel),
                   updated_at = now()
             WHERE id = $1 AND rede_id = $2
-            RETURNING id, rede_id, codigo_interno, nome, marca, categoria,
-                      sinonimos, foto_storage_key, miniatura_storage_key,
-                      foto_url, miniatura_url, disponivel, created_at, updated_at`,
+            RETURNING ${PRODUTO_SELECT_COLUMNS}`,
           [
             produtoId,
             redeId,
@@ -370,11 +367,7 @@ export class CatalogoService {
       return ok(updated);
     } catch (error: unknown) {
       if (isPgUniqueViolation(error)) {
-        return err({
-          statusCode: 409,
-          code: "DUPLICATE_CODIGO_INTERNO",
-          message: `Ja existe Produto com codigo_interno '${input.codigo_interno.trim()}' nesta Rede.`,
-        });
+        return err(duplicateCodigoError(input.codigo_interno));
       }
       throw error;
     }
@@ -454,7 +447,7 @@ export class CatalogoService {
 
     if (!putOriginal.success || !putMiniatura.success) {
       return err({
-        statusCode: 400,
+        statusCode: 502,
         message: "Falha ao gravar imagens otimizadas no armazenamento S3.",
       });
     }
@@ -470,9 +463,7 @@ export class CatalogoService {
               miniatura_url = $6,
               updated_at = now()
         WHERE id = $1 AND rede_id = $2
-        RETURNING id, rede_id, codigo_interno, nome, marca, categoria,
-                  sinonimos, foto_storage_key, miniatura_storage_key,
-                  foto_url, miniatura_url, disponivel, created_at, updated_at`,
+        RETURNING ${PRODUTO_SELECT_COLUMNS}`,
       [produtoId, redeId, originalKey, miniaturaKey, fotoUrl, miniaturaUrl],
     );
     const row = updatedRes.rows[0];
@@ -537,53 +528,24 @@ export class CatalogoService {
     const redeCheck = requireCatalogoRedeId(principal);
     if (!redeCheck.success) return redeCheck;
 
-    const parsed = parseCsvDocument(csvContent);
+    const parsed = parseCsvTable(csvContent, ["codigo_interno", "nome"]);
     if (!parsed.success) {
       return ok({
-        total_rows: 0,
+        total_rows: parsed.error.totalRows,
         valid_count: 0,
         error_count: 1,
-        errors: [parsed.error],
+        errors: [parsed.error.error],
         preview_rows: [],
       });
     }
 
-    const doc = parsed.data;
-    const headerIndex = new Map<string, number>();
-    doc.headers.forEach((header, idx) => {
-      headerIndex.set(header, idx);
-    });
-
-    const missingHeaders = ["codigo_interno", "nome"].filter(
-      (reqHeader) => !headerIndex.has(reqHeader),
-    );
-    if (missingHeaders.length > 0) {
-      return ok({
-        total_rows: doc.rows.length,
-        valid_count: 0,
-        error_count: 1,
-        errors: [
-          {
-            line: 1,
-            reason: `Cabecalho obrigatorio ausente: ${missingHeaders.join(", ")}.`,
-          },
-        ],
-        preview_rows: [],
-      });
-    }
-
-    const multiItemSeparator = doc.delimiter === ";" ? "|" : /[|;]/;
+    const { delimiter, rows, readCell } = parsed.data;
+    const multiItemSeparator = delimiter === ";" ? "|" : /[|;]/;
     const seenCodes = new Set<string>();
     const errors: CsvValidationError[] = [];
     const previewRows: CsvPreviewRow[] = [];
 
-    const readCell = (values: string[], col: string): string => {
-      const idx = headerIndex.get(col);
-      if (idx === undefined) return "";
-      return (values[idx] ?? "").trim();
-    };
-
-    for (const row of doc.rows) {
+    for (const row of rows) {
       const reasons: string[] = [];
       const codigo = readCell(row.values, "codigo_interno");
       const nome = readCell(row.values, "nome");
@@ -637,7 +599,7 @@ export class CatalogoService {
     }
 
     return ok({
-      total_rows: doc.rows.length,
+      total_rows: rows.length,
       valid_count: previewRows.length,
       error_count: errors.length,
       errors,
@@ -747,9 +709,7 @@ export class CatalogoService {
     produtoId: string,
   ): Promise<ProdutoRecord | null> {
     const res = await executor.query<ProdutoSqlRow>(
-      `SELECT id, rede_id, codigo_interno, nome, marca, categoria,
-              sinonimos, foto_storage_key, miniatura_storage_key,
-              foto_url, miniatura_url, disponivel, created_at, updated_at
+      `SELECT ${PRODUTO_SELECT_COLUMNS}
          FROM produtos
         WHERE id = $1 AND rede_id = $2`,
       [produtoId, redeId],

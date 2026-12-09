@@ -4,14 +4,14 @@ import { normalizeOptionalText } from "./catalogo-shared.js";
 import { authorizeLojaAccess } from "./loja-access.js";
 import type { AuthenticatedPrincipal } from "./roles.js";
 
-export type OutboxEventTipo =
+type OutboxEventTipo =
   | "avisar_loja_mapear"
   | "chegada_confirmada"
   | "busca_sem_alocacao"
   | "navegacao_iniciada"
   | "recalibracao_ou_perda_tracking";
 
-export interface OutboxEventInput {
+interface OutboxEventInput {
   readonly idempotency_key: string;
   readonly tipo: OutboxEventTipo;
   readonly produto_id?: string | null | undefined;
@@ -20,7 +20,7 @@ export interface OutboxEventInput {
   readonly occurred_at?: string | null | undefined;
 }
 
-export interface IngestOutboxBatchResult {
+interface IngestOutboxBatchResult {
   readonly rede_id: string;
   readonly loja_id: string;
   readonly accepted: number;
@@ -29,7 +29,7 @@ export interface IngestOutboxBatchResult {
   readonly processed_keys: string[];
 }
 
-export interface DemandaSemLocalizacaoRecord {
+interface DemandaSemLocalizacaoRecord {
   readonly produto_id: string;
   readonly codigo_interno: string;
   readonly nome: string;
@@ -41,7 +41,7 @@ export interface DemandaSemLocalizacaoRecord {
   readonly ultima_demanda_em: string;
 }
 
-export interface DemandasDomainError {
+interface DemandasDomainError {
   readonly statusCode: 400 | 403 | 404;
   readonly message: string;
 }

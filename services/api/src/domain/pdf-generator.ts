@@ -45,16 +45,12 @@ function drawCropMarks(
   const bottom = top + height;
 
   doc.save().lineWidth(0.75).strokeColor("#111315");
-  // Superior esquerdo
   doc.moveTo(left - markLen, top).lineTo(left - 3, top).stroke();
   doc.moveTo(left, top - markLen).lineTo(left, top - 3).stroke();
-  // Superior direito
   doc.moveTo(right + 3, top).lineTo(right + markLen, top).stroke();
   doc.moveTo(right, top - markLen).lineTo(right, top - 3).stroke();
-  // Inferior esquerdo
   doc.moveTo(left - markLen, bottom).lineTo(left - 3, bottom).stroke();
   doc.moveTo(left, bottom + 3).lineTo(left, bottom + markLen).stroke();
-  // Inferior direito
   doc.moveTo(right + 3, bottom).lineTo(right + markLen, bottom).stroke();
   doc.moveTo(right, bottom + 3).lineTo(right, bottom + markLen).stroke();
   doc.restore();
@@ -117,7 +113,6 @@ export async function generateAnchorsPdf(params: {
       const usefulLeft = outerLeft + cellPt;
       const usefulTop = outerTop + cellPt;
 
-      // Cabecalho tecnico da Loja
       doc
         .font("Helvetica")
         .fontSize(10)
@@ -129,7 +124,6 @@ export async function generateAnchorsPdf(params: {
           { width: A4_WIDTH_PT, align: "center" },
         );
 
-      // Seta TOPO obrigatoria indicando orientacao de colagem
       const arrowY = 98;
       doc.save().lineWidth(2).strokeColor("#111315");
       doc.moveTo(centerX, arrowY + 28).lineTo(centerX, arrowY).stroke();
@@ -145,7 +139,6 @@ export async function generateAnchorsPdf(params: {
         .fillColor("#111315")
         .text("TOPO", 0, arrowY - 18, { width: A4_WIDTH_PT, align: "center" });
 
-      // Borda branca externa obrigatoria e caixa fisica util exata em pt
       doc
         .save()
         .fillColor("#FFFFFF")
@@ -162,7 +155,6 @@ export async function generateAnchorsPdf(params: {
 
       drawCropMarks(doc, outerLeft, outerTop, outerBoxPt, outerBoxPt);
 
-      // Matriz fiducial AprilTag 3 vetorial
       doc.save().fillColor("#000000");
       for (let r = 0; r < totalCells; r++) {
         const row = matrix[r];
@@ -180,7 +172,6 @@ export async function generateAnchorsPdf(params: {
       }
       doc.fill().restore();
 
-      // Codigo legivel e metadados de impressao
       const infoTop = outerTop + outerBoxPt + 16;
       doc
         .font("Helvetica-Bold")

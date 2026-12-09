@@ -3,8 +3,9 @@ import 'package:flutter/foundation.dart';
 import '../offline/buyer_models.dart';
 import '../offline/buyer_sync_api_client.dart';
 import '../offline/store_local_repository.dart';
+import '../shared/safe_change_notifier.dart';
 
-class BuyerSearchController extends ChangeNotifier {
+class BuyerSearchController extends ChangeNotifier with SafeChangeNotifier {
   BuyerSearchController({
     required this.storeOutcome,
     required this.repository,
@@ -25,18 +26,14 @@ class BuyerSearchController extends ChangeNotifier {
   final Set<String> _notifiedProdutoIds = {};
   int _pendingOutboxCount = 0;
   int _cachedStoresCount = 0;
-  bool _isSearching = false;
-  bool _disposed = false;
 
   CachedStoreData get store => storeOutcome.store;
   String get query => _query;
   String? get selectedCategoria => _selectedCategoria;
-  String? get activeEan => _activeEan;
   List<String> get categories => _categories;
   List<BuyerProduto> get results => _results;
   int get cachedStoresCount => _cachedStoresCount;
   int get pendingOutboxCount => _pendingOutboxCount;
-  bool get isSearching => _isSearching;
 
   SectionFallbackMatch? sectionFallbackFor(String produtoId) =>
       _sectionFallbacks[produtoId];
@@ -45,18 +42,6 @@ class BuyerSearchController extends ChangeNotifier {
       _similarMappedByProduto[produtoId] ?? const [];
 
   bool isNotified(String produtoId) => _notifiedProdutoIds.contains(produtoId);
-
-  @override
-  void dispose() {
-    _disposed = true;
-    super.dispose();
-  }
-
-  void _safeNotify() {
-    if (!_disposed) {
-      notifyListeners();
-    }
-  }
 
   Future<void> initialize() async {
     _categories = await repository.listCategories(store.manifest.lojaId);
@@ -123,7 +108,7 @@ class BuyerSearchController extends ChangeNotifier {
     _similarMappedByProduto = const {};
     _notifiedProdutoIds.clear();
     await _refreshPendingOutboxCount();
-    _safeNotify();
+    safeNotifyListeners();
   }
 
   Future<void> recordSectionFallbackOpened(
@@ -149,7 +134,7 @@ class BuyerSearchController extends ChangeNotifier {
 
   Future<void> notifyStoreToMap(BuyerProduto produto) async {
     _notifiedProdutoIds.add(produto.id);
-    _safeNotify();
+    safeNotifyListeners();
     await _enqueueAndBestEffortFlush(
       OutboxEventRecord(
         idempotencyKey: 'avisar:${store.manifest.lojaId}:${produto.id}',
@@ -171,7 +156,7 @@ class BuyerSearchController extends ChangeNotifier {
       lojaId: store.manifest.lojaId,
     );
     await _refreshPendingOutboxCount();
-    _safeNotify();
+    safeNotifyListeners();
     return outcome;
   }
 
@@ -186,7 +171,7 @@ class BuyerSearchController extends ChangeNotifier {
       // Offline errors remain queued in SQLite outbox for later flush.
     }
     await _refreshPendingOutboxCount();
-    _safeNotify();
+    safeNotifyListeners();
   }
 
   Future<void> _refreshPendingOutboxCount() async {
@@ -197,8 +182,6 @@ class BuyerSearchController extends ChangeNotifier {
   }
 
   Future<void> _runSearch() async {
-    _isSearching = true;
-    _safeNotify();
     try {
       final results = await repository.searchProdutos(
         lojaId: store.manifest.lojaId,
@@ -210,9 +193,9 @@ class BuyerSearchController extends ChangeNotifier {
       final nextSimilar = <String, List<BuyerProduto>>{};
       for (final prod in results) {
         if (prod.alocacoes.isNotEmpty) continue;
-        final section = await repository.findMatchingSection(
-          lojaId: store.manifest.lojaId,
-          categoria: prod.categoria,
+        final section = findMatchingSectionInDocument(
+          store.planta.documento,
+          prod.categoria,
         );
         if (section != null) {
           nextSections[prod.id] = section;
@@ -227,8 +210,7 @@ class BuyerSearchController extends ChangeNotifier {
       _sectionFallbacks = nextSections;
       _similarMappedByProduto = nextSimilar;
     } finally {
-      _isSearching = false;
-      _safeNotify();
+      safeNotifyListeners();
     }
   }
 }

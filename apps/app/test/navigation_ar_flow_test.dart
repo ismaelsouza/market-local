@@ -1,198 +1,156 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:planta_core/planta_core.dart';
 import 'package:wayfinder_app/buyer/buyer_search_screen.dart';
 import 'package:wayfinder_app/navigation/navigation_2d_screen.dart';
 import 'package:wayfinder_app/offline/buyer_models.dart';
-import 'package:wayfinder_app/offline/buyer_sync_api_client.dart';
 import 'package:wayfinder_app/offline/store_local_repository.dart';
 
-class _ArFlowApiStub implements BuyerSyncApiClient {
-  final List<OutboxEventRecord> sentEvents = [];
+import 'support/fake_buyer_sync_api_client.dart';
 
-  @override
-  Future<List<PublicStoreSummary>> listStores({
-    double? lat,
-    double? lon,
-    String? query,
-  }) async =>
-      const [];
-
-  @override
-  Future<StoreManifest> getManifest({required String lojaId}) async =>
-      StoreManifest(
-        lojaId: lojaId,
-        redeId: 'rede-1',
-        redeNome: 'Rede Horizonte',
-        redeSlug: 'rede-horizonte',
-        lojaCodigo: 'LJ-01',
-        lojaNome: 'Centro',
-        versaoPlanta: 1,
-        versaoCatalogo: 1,
-        hashPlanta: 'h_ar'.padRight(64, '0'),
-        updatedAt: '2026-11-30T14:00:00.000Z',
-      );
-
-  @override
-  Future<PlantaSnapshotPayload> getPlantaSnapshot({
-    required String lojaId,
-  }) async =>
-      const PlantaSnapshotPayload(
-        lojaId: 'loja-ar',
-        redeId: 'rede-1',
-        versaoPlanta: 1,
-        hashPlanta: 'h_ar000000000000000000000000000000000000000000000000000000000000',
-        georreferenciamento: GeorreferenciamentoAfim(
-          latitude: -23.5505,
-          longitude: -46.6333,
-          azimute: 0.0,
+FakeBuyerSyncApiClient _buildArFlowApi() {
+  final api = FakeBuyerSyncApiClient();
+  api.manifests['loja-ar'] = StoreManifest(
+    lojaId: 'loja-ar',
+    redeId: 'rede-1',
+    redeNome: 'Rede Horizonte',
+    redeSlug: 'rede-horizonte',
+    lojaCodigo: 'LJ-01',
+    lojaNome: 'Centro',
+    versaoPlanta: 1,
+    versaoCatalogo: 1,
+    hashPlanta: 'h_ar'.padRight(64, '0'),
+    updatedAt: '2026-11-30T14:00:00.000Z',
+  );
+  api.plantas['loja-ar'] = const PlantaSnapshotPayload(
+    lojaId: 'loja-ar',
+    redeId: 'rede-1',
+    versaoPlanta: 1,
+    hashPlanta: 'h_ar000000000000000000000000000000000000000000000000000000000000',
+    georreferenciamento: GeorreferenciamentoAfim(
+      latitude: -23.5505,
+      longitude: -46.6333,
+      azimute: 0.0,
+    ),
+    documento: PlantaDocument(
+      schemaVersion: 1,
+      georreferenciamento: GeorreferenciamentoAfim(
+        latitude: -23.5505,
+        longitude: -46.6333,
+        azimute: 0.0,
+      ),
+      blocks: [
+        WalkableBoundaryBlock(id: 'wb-1', x: 0, y: 0, width: 24, height: 12),
+        OpeningBlock(
+          id: 'open-ent',
+          x: 1,
+          y: 0,
+          width: 2,
+          rotation: 0,
+          kind: OpeningKind.entradaPrincipal,
         ),
-        documento: PlantaDocument(
-          schemaVersion: 1,
-          georreferenciamento: GeorreferenciamentoAfim(
-            latitude: -23.5505,
-            longitude: -46.6333,
-            azimute: 0.0,
-          ),
-          blocks: [
-            WalkableBoundaryBlock(id: 'wb-1', x: 0, y: 0, width: 24, height: 12),
-            OpeningBlock(
-              id: 'open-ent',
-              x: 1,
-              y: 0,
-              width: 2,
-              rotation: 0,
-              kind: OpeningKind.entradaPrincipal,
-            ),
-            GondolaRunBlock(
-              id: 'gond-1',
-              corredor: 'C02',
-              x: 4,
-              y: 4,
-              length: 14,
-              depth: 1,
-              rotation: 0,
-              modulos: 4,
-              lados: GondolaLados.ambos,
-            ),
-            AnchorBlock(
-              id: 'anc-1',
-              codigo: 'ANC-01',
-              x: 2,
-              y: 2,
-              rotation: 0,
-              ativa: true,
-              tagId: 1,
-            ),
-            AnchorBlock(
-              id: 'anc-2',
-              codigo: 'ANC-02',
-              x: 9,
-              y: 2,
-              rotation: 0,
-              ativa: true,
-              tagId: 2,
-            ),
-          ],
+        GondolaRunBlock(
+          id: 'gond-1',
+          corredor: 'C02',
+          x: 4,
+          y: 4,
+          length: 14,
+          depth: 1,
+          rotation: 0,
+          modulos: 4,
+          lados: GondolaLados.ambos,
         ),
-        posicoes: [
-          PublicPosicao(
-            id: 'pos-azeite',
-            gondolaId: 'gond-1',
-            codigo: 'C02-E02',
+        AnchorBlock(
+          id: 'anc-1',
+          codigo: 'ANC-01',
+          x: 2,
+          y: 2,
+          rotation: 0,
+          ativa: true,
+          tagId: 1,
+        ),
+        AnchorBlock(
+          id: 'anc-2',
+          codigo: 'ANC-02',
+          x: 9,
+          y: 2,
+          rotation: 0,
+          ativa: true,
+          tagId: 2,
+        ),
+      ],
+    ),
+    posicoes: [
+      PublicPosicao(
+        id: 'pos-azeite',
+        gondolaId: 'gond-1',
+        codigo: 'C02-E02',
+        corredor: 'C02',
+        lado: 'esquerda',
+        secaoNome: 'Azeites',
+        x: 12,
+        y: 4,
+        paradaX: 12,
+        paradaY: 2.5,
+      ),
+      PublicPosicao(
+        id: 'pos-macarrao',
+        gondolaId: 'gond-1',
+        codigo: 'C02-E03',
+        corredor: 'C02',
+        lado: 'esquerda',
+        secaoNome: 'Massas',
+        x: 15,
+        y: 4,
+        paradaX: 15,
+        paradaY: 2.5,
+      ),
+    ],
+  );
+  api.catalogos['loja-ar'] = const CatalogoSnapshotPayload(
+    lojaId: 'loja-ar',
+    redeId: 'rede-1',
+    versaoCatalogo: 1,
+    versaoPlanta: 1,
+    produtos: [
+      BuyerProduto(
+        id: 'prod-azeite',
+        codigoInterno: 'COD-AZE',
+        nome: 'Azeite Extra Virgem 500ml',
+        categoria: 'Mercearia',
+        alocacoes: [
+          BuyerAlocacao(
+            id: 'aloc-azeite',
+            posicaoId: 'pos-azeite',
+            posicaoCodigo: 'C02-E02',
             corredor: 'C02',
             lado: 'esquerda',
             secaoNome: 'Azeites',
-            x: 12,
-            y: 4,
-            paradaX: 12,
-            paradaY: 2.5,
+            tipo: AlocacaoTipo.principal,
+            dica: 'Prateleira media, altura dos olhos',
           ),
-          PublicPosicao(
-            id: 'pos-macarrao',
-            gondolaId: 'gond-1',
-            codigo: 'C02-E03',
+        ],
+      ),
+      BuyerProduto(
+        id: 'prod-macarrao',
+        codigoInterno: 'COD-MAC',
+        nome: 'Macarrao Espaguete 500g',
+        categoria: 'Mercearia',
+        alocacoes: [
+          BuyerAlocacao(
+            id: 'aloc-macarrao',
+            posicaoId: 'pos-macarrao',
+            posicaoCodigo: 'C02-E03',
             corredor: 'C02',
             lado: 'esquerda',
             secaoNome: 'Massas',
-            x: 15,
-            y: 4,
-            paradaX: 15,
-            paradaY: 2.5,
+            tipo: AlocacaoTipo.principal,
           ),
         ],
-      );
-
-  @override
-  Future<CatalogoSnapshotPayload> getCatalogoSnapshot({
-    required String lojaId,
-  }) async =>
-      CatalogoSnapshotPayload(
-        lojaId: lojaId,
-        redeId: 'rede-1',
-        versaoCatalogo: 1,
-        versaoPlanta: 1,
-        produtos: const [
-          BuyerProduto(
-            id: 'prod-azeite',
-            codigoInterno: 'COD-AZE',
-            nome: 'Azeite Extra Virgem 500ml',
-            categoria: 'Mercearia',
-            alocacoes: [
-              BuyerAlocacao(
-                id: 'aloc-azeite',
-                posicaoId: 'pos-azeite',
-                posicaoCodigo: 'C02-E02',
-                corredor: 'C02',
-                lado: 'esquerda',
-                secaoNome: 'Azeites',
-                tipo: AlocacaoTipo.principal,
-                dica: 'Prateleira media, altura dos olhos',
-              ),
-            ],
-          ),
-          BuyerProduto(
-            id: 'prod-macarrao',
-            codigoInterno: 'COD-MAC',
-            nome: 'Macarrao Espaguete 500g',
-            categoria: 'Mercearia',
-            alocacoes: [
-              BuyerAlocacao(
-                id: 'aloc-macarrao',
-                posicaoId: 'pos-macarrao',
-                posicaoCodigo: 'C02-E03',
-                corredor: 'C02',
-                lado: 'esquerda',
-                secaoNome: 'Massas',
-                tipo: AlocacaoTipo.principal,
-              ),
-            ],
-          ),
-        ],
-      );
-
-  @override
-  Future<({Uint8List bytes, String contentType})> downloadMedia({
-    required String relativeOrAbsoluteUrl,
-  }) async {
-    throw Exception('sem midia');
-  }
-
-  @override
-  Future<OutboxFlushOutcome> sendOutboxEvents({
-    required String lojaId,
-    required List<OutboxEventRecord> events,
-  }) async {
-    sentEvents.addAll(events);
-    return OutboxFlushOutcome(
-      accepted: events.length,
-      duplicates: 0,
-      rejected: 0,
-      processedKeys: [for (final e in events) e.idempotencyKey],
-    );
-  }
+      ),
+    ],
+  );
+  return api;
 }
 
 void main() {
@@ -201,7 +159,7 @@ void main() {
     (tester) async {
       final repo = StoreLocalRepository.inMemory();
       addTearDown(repo.close);
-      final api = _ArFlowApiStub();
+      final api = _buildArFlowApi();
       final outcome = await repo.syncStore(lojaId: 'loja-ar', apiClient: api);
       final tracker = SimulatedSpatialTracker(isArSupported: true);
       addTearDown(tracker.dispose);

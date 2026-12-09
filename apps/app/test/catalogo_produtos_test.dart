@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wayfinder_app/admin/admin_api_client.dart';
 import 'package:wayfinder_app/admin/admin_models.dart';
 import 'package:wayfinder_app/admin/admin_panel_screen.dart';
 import 'package:wayfinder_app/admin/admin_session_controller.dart';
@@ -11,76 +10,9 @@ import 'package:wayfinder_app/catalogo/catalogo_api_client.dart';
 import 'package:wayfinder_app/catalogo/catalogo_models.dart';
 import 'package:wayfinder_app/design_system/wayfinder_theme.dart';
 import 'package:wayfinder_app/planta_editor/reference_file_picker.dart';
+import 'package:wayfinder_app/shared/api_http_client.dart';
 
-class _CatalogoAdminStub implements AdminApiClient {
-  _CatalogoAdminStub(this.session, this.lojas);
-
-  final AuthSession session;
-  final List<LojaSummary> lojas;
-
-  @override
-  Future<AuthSession> login({required String email, required String password}) async =>
-      session;
-
-  @override
-  Future<AuthSession> refresh({required String refreshToken}) async => session;
-
-  @override
-  Future<void> logout({required String refreshToken}) async {}
-
-  @override
-  Future<List<RedeSummary>> listRedes({required String accessToken}) async => const [];
-
-  @override
-  Future<RedeSummary> createRede({
-    required String accessToken,
-    required String nome,
-    required String slug,
-  }) =>
-      throw UnimplementedError();
-
-  @override
-  Future<AdminAccount> createRedeAdmin({
-    required String accessToken,
-    required String redeId,
-    required String email,
-    required String password,
-  }) =>
-      throw UnimplementedError();
-
-  @override
-  Future<List<LojaSummary>> listLojas({required String accessToken}) async => lojas;
-
-  @override
-  Future<LojaSummary> createLoja({
-    required String accessToken,
-    required String codigo,
-    required String nome,
-    double? latitude,
-    double? longitude,
-  }) =>
-      throw UnimplementedError();
-
-  @override
-  Future<List<AdminAccount>> listOperadores({required String accessToken}) async => const [];
-
-  @override
-  Future<AdminAccount> createOperador({
-    required String accessToken,
-    required String email,
-    required String password,
-    required List<String> lojaIds,
-  }) =>
-      throw UnimplementedError();
-
-  @override
-  Future<AdminAccount> reassignOperadorLojas({
-    required String accessToken,
-    required String accountId,
-    required List<String> lojaIds,
-  }) =>
-      throw UnimplementedError();
-}
+import 'support/fake_admin_api_client.dart';
 
 class _BoundaryCatalogoStub implements CatalogoApiClient {
   final List<ProdutoCatalogo> _items = [
@@ -121,7 +53,7 @@ class _BoundaryCatalogoStub implements CatalogoApiClient {
     required ProdutoDraftInput draft,
   }) async {
     if (_items.any((p) => p.codigoInterno == draft.codigoInterno)) {
-      throw const CatalogoApiException(
+      throw const ApiException(
         409,
         'Ja existe Produto com este codigo_interno na Rede.',
         code: 'DUPLICATE_CODIGO_INTERNO',
@@ -196,10 +128,10 @@ class _BoundaryCatalogoStub implements CatalogoApiClient {
   }
 
   @override
-  Future<CatalogoDownloadedFile> downloadCsvTemplate({
+  Future<DownloadedFile> downloadCsvTemplate({
     required String accessToken,
   }) async {
-    return CatalogoDownloadedFile(
+    return DownloadedFile(
       bytes: Uint8List.fromList(
         utf8.encode('codigo_interno,nome,marca,categoria,eans,sinonimos\n'),
       ),
@@ -220,13 +152,6 @@ class _BoundaryCatalogoStub implements CatalogoApiClient {
         errors: [
           CsvLineError(line: 3, reason: 'codigo_interno obrigatorio'),
         ],
-        previewRows: [
-          CsvPreviewRowItem(
-            line: 2,
-            codigoInterno: 'COD-10',
-            nome: 'Arroz 5kg',
-          ),
-        ],
       );
     }
     return const CsvPreviewResult(
@@ -234,17 +159,6 @@ class _BoundaryCatalogoStub implements CatalogoApiClient {
       validCount: 1,
       errorCount: 0,
       errors: [],
-      previewRows: [
-        CsvPreviewRowItem(
-          line: 2,
-          codigoInterno: 'COD-20',
-          nome: 'Feijao Carioca 1kg',
-          marca: 'Camil',
-          categoria: 'Graos',
-          eans: ['7896006700019'],
-          sinonimos: ['feijao claro'],
-        ),
-      ],
     );
   }
 
@@ -268,13 +182,11 @@ class _BoundaryCatalogoStub implements CatalogoApiClient {
         ),
       );
       return const CsvConfirmResult(
-        importedCount: 1,
         createdCount: 1,
         updatedCount: 0,
       );
     }
     return const CsvConfirmResult(
-      importedCount: 1,
       createdCount: 0,
       updatedCount: 1,
     );
@@ -306,7 +218,7 @@ void main() {
     final downloads = <({String fileName, String contentType, Uint8List bytes})>[];
     final catalogoStub = _BoundaryCatalogoStub();
     final sessionCtrl = AdminSessionController(
-      apiClient: _CatalogoAdminStub(operadorSession, lojas),
+      apiClient: FakeAdminApiClient(operadorSession, lojas),
     );
 
     String nextAccept = '';

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:wayfinder_app/admin/admin_api_client.dart';
 import 'package:wayfinder_app/admin/admin_models.dart';
+import 'package:wayfinder_app/shared/api_http_client.dart';
 
 void main() {
   test('HttpAdminApiClient envia payloads, Bearer token e decodifica respostas e erros', () async {
@@ -91,7 +92,7 @@ void main() {
     await expectLater(
       () => client.listRedes(accessToken: session.accessToken),
       throwsA(
-        isA<AdminApiException>()
+        isA<ApiException>()
             .having((e) => e.statusCode, 'statusCode', 403)
             .having((e) => e.message, 'message', 'Nao autorizado'),
       ),
@@ -102,5 +103,43 @@ void main() {
       'PUT /operadores/op1/lojas',
       'GET /redes',
     ]);
+  });
+
+  test('HttpAdminApiClient decodifica UTF-8 mesmo quando charset=utf-8 nao vem no header', () async {
+    final mockHttp = MockClient((request) async {
+      if (request.url.path == '/redes') {
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode([
+              {'id': 'r1', 'nome': 'Café & Laticínios', 'slug': 'cafe'},
+            ]),
+          ),
+          200,
+          headers: const {'content-type': 'application/json'},
+        );
+      }
+      return http.Response.bytes(
+        utf8.encode(jsonEncode({'error': 'Não autorizado para operação'})),
+        403,
+        headers: const {'content-type': 'application/json'},
+      );
+    });
+
+    final client = HttpAdminApiClient(
+      baseUrl: 'http://127.0.0.1:3333',
+      httpClient: mockHttp,
+    );
+
+    final redes = await client.listRedes(accessToken: 'acc-jwt');
+    expect(redes.single.nome, 'Café & Laticínios');
+
+    await expectLater(
+      () => client.listLojas(accessToken: 'acc-jwt'),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.statusCode, 'statusCode', 403)
+            .having((e) => e.message, 'message', 'Não autorizado para operação'),
+      ),
+    );
   });
 }
